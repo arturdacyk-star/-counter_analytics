@@ -198,6 +198,7 @@ input[type=range]{width:100%;accent-color:var(--pink);height:32px}
       <label><span data-i="sRes">Rozdzielczość analizy</span>
         <select id="res"><option value="320" data-i="r320">320 px (szybko)</option><option value="480" selected>480 px</option><option value="640" data-i="r640">640 px (osoby daleko)</option><option value="0" data-i="rFull">pełna</option></select></label>
       <label><span><span data-i="sTh">Minimalna pewność</span>: <b id="thV"></b></span><input id="th" type="range" min="20" max="90" step="5" value="50"></label>
+      <label class="chk"><input id="objs" type="checkbox"> <span data-i="sObjs">Pokazuj też inne przedmioty (bez liczenia)</span></label>
       <label><span data-i="sModel">Model</span>
         <select id="mdl"><option value="lite_mobilenet_v2" data-i="mLite">Lekki (telefon)</option><option value="mobilenet_v2" selected data-i="mFull">Dokładniejszy (laptop)</option></select></label>
     </fieldset>
@@ -215,6 +216,8 @@ input[type=range]{width:100%;accent-color:var(--pink);height:32px}
         <label><span data-i="sMfile">…albo wybierz plik z dysku (.onnx, ewentualnie z plikiem .data)</span><input id="mfile" type="file" accept=".onnx,.data,.bin" multiple></label>
         <label><span data-i="sNorm">Format wejścia modelu</span>
           <select id="norm"><option value="01" data-i="n01">Wartości 0–1 (Qualcomm AI Hub)</option><option value="imagenet" data-i="nImg">Normalizacja ImageNet (torchreid)</option></select></label>
+        <label><span data-i="sRbk">Obliczenia</span>
+          <select id="rbk"><option value="auto" data-i="bAuto">Automatycznie (z autotestem)</option><option value="webgpu" data-i="bGpu">WebGPU (karta graficzna)</option><option value="wasm" data-i="bCpu">WASM (procesor, wolniej, pewnie)</option></select></label>
         <button class="b" id="mload" type="button" data-i="mLoad">Wczytaj model</button>
         <p class="note" id="mstatus"></p>
       </div>
@@ -232,7 +235,7 @@ input[type=range]{width:100%;accent-color:var(--pink);height:32px}
 <script>
 {
 const $=id=>document.getElementById(id);
-const VERSION='2026-12-20f';
+const VERSION='2026-12-20g';
 
 /* ---------- log diagnostyczny ---------- */
 const LOG=[],LOGMAX=3000;let logDirty=false;
@@ -264,7 +267,7 @@ pl:{title:'Licznik osób',history:'Historia',gallery:'Galeria',settings:'Ustawie
  sSimN:'Podobieństwo osoby (OSNet)',hSimN:'Podobieństwo wektorów z sieci. Zwykle ta sama osoba to ok. 60–90%, inna 20–50%. Sprawdź w galerii i dopasuj.',
  rLoading:'Wczytywanie modelu OSNet…',rOk:'Model wczytany ({ep}). Wektor: {dim} liczb, wejście {w}×{h}, ok. {ms} ms na osobę.',rFail:'Nie udało się wczytać modelu: {e}',rNoOnnx:'Wśród wybranych plików nie ma pliku .onnx.',rNoOrt:'Biblioteka ONNX Runtime nie wczytała się (potrzebny internet).',
  rNone:'Model nie jest wczytany. Do czasu wczytania program używa kolorów.',rFallback:'OSNet niewczytany: używam kolorów',vec:'wektor',
- lCopy:'Kopiuj log',lSave:'Pobierz .txt',lClear:'Wyczyść',lVerb:'Szczegółowy (każda klatka)',lCopied:'Skopiowano ✓',
+ sObjs:'Pokazuj też inne przedmioty (bez liczenia)',sRbk:'Obliczenia',bAuto:'Automatycznie (z autotestem)',bGpu:'WebGPU (karta graficzna)',bCpu:'WASM (procesor, wolniej, pewnie)',rBad:'Model daje ten sam wynik dla różnych obrazów ({ep}). Wybierz inne obliczenia w ustawieniach.',lCopy:'Kopiuj log',lSave:'Pobierz .txt',lClear:'Wyczyść',lVerb:'Szczegółowy (każda klatka)',lCopied:'Skopiowano ✓',
  lNote:'Skopiuj i wklej mi ten tekst zamiast zrzutów ekranu. Zawiera ustawienia, wersję i decyzje programu (kto dostał jaki numer i dlaczego). Nie zawiera obrazów. Tryb szczegółowy dopisuje każdą klatkę: włącz go tylko na krótki test.',
  frames:'klatek',mem:'pamięć wyjść',cmp:'ostatnie porównanie',thr:'próg',dup:'podwójne ramki',close:'Zamknij'},
 en:{title:'People counter',history:'History',gallery:'Gallery',settings:'Settings',now:'in view now',total:'today in total',max:'most at once',
@@ -286,7 +289,7 @@ en:{title:'People counter',history:'History',gallery:'Gallery',settings:'Setting
  sSimN:'Person similarity (OSNet)',hSimN:'Similarity of the network’s vectors. The same person is usually about 60–90%, someone else 20–50%. Check in the gallery and adjust.',
  rLoading:'Loading the OSNet model…',rOk:'Model loaded ({ep}). Vector: {dim} numbers, input {w}×{h}, about {ms} ms per person.',rFail:'Could not load the model: {e}',rNoOnnx:'There is no .onnx file among the selected files.',rNoOrt:'The ONNX Runtime library did not load (internet needed).',
  rNone:'The model is not loaded. Until it is, the program uses colours.',rFallback:'OSNet not loaded: using colours',vec:'vector',
- lCopy:'Copy log',lSave:'Download .txt',lClear:'Clear',lVerb:'Detailed (every frame)',lCopied:'Copied ✓',
+ sObjs:'Also show other objects (not counted)',sRbk:'Computation',bAuto:'Automatic (with self-test)',bGpu:'WebGPU (graphics card)',bCpu:'WASM (processor, slower, reliable)',rBad:'The model gives the same result for different images ({ep}). Pick another computation option in settings.',lCopy:'Copy log',lSave:'Download .txt',lClear:'Clear',lVerb:'Detailed (every frame)',lCopied:'Copied ✓',
  lNote:'Copy this text and paste it to me instead of screenshots. It contains the settings, version and the program’s decisions (who got which number and why). No images. Detailed mode adds every frame: turn it on only for a short test.',
  frames:'frames',mem:'left memory',cmp:'last comparison',thr:'threshold',dup:'double boxes',close:'Close'}};
 let lang='pl';
@@ -320,7 +323,7 @@ let reid=null,reidLoading=false,reidMs=0,reidErr='',reidFiles=null;
 let model=null,modelName='',modelLoading=false,stream=null,facing='environment',running=false,timer=null,wake=null,lastVisible=0,camErr='',modelErr='';
 
 /* ---------- ustawienia (zapamiętywane) ---------- */
-const IDS=['iv','res','th','hits','lost','mdl','reid','sim','win','mode','murl','mdata','norm','simN'];
+const IDS=['iv','res','th','hits','lost','mdl','objs','reid','sim','win','mode','murl','mdata','norm','rbk','simN'];
 const fmt={iv:v=>v+' ms',th:v=>v+'%',hits:v=>v+' '+tr('frames'),lost:v=>v+' s',sim:v=>v+'%',simN:v=>v+'%',win:v=>v+' min'};
 function val(e){return e.type==='checkbox'?e.checked:e.value}
 try{const s=JSON.parse(localStorage.getItem('lo-cfg2')||'{}');IDS.forEach(i=>{if(i in s){const e=$(i);e.type==='checkbox'?e.checked=s[i]:e.value=s[i]}})}catch(e){}
@@ -417,7 +420,8 @@ function dedupe(dets){
 function makeTracker(){
   const T={tracks:[],lost:[],nextId:1,lastCmp:null};
   T.reset=()=>{T.tracks=[];T.lost=[];T.lastCmp=null;T.nextId=1};
-  T.clearMemory=()=>{T.tracks=[];T.lost=[];T.lastCmp=null};   // np. po zmianie metody rozpoznawania
+  // po zmianie metody rozpoznawania: numery zostają, kasujemy tylko odciski wyglądu (nowe powstaną z następnych klatek)
+  T.clearMemory=()=>{for(const t of[...T.tracks,...T.lost]){t.sig=null;t.sigEdge=false}T.lastCmp=null};
   // wygląd uczymy się tylko z pełnych sylwetek; ucięta służy wyłącznie do porównań
   function blend(t,s){
     if(!s)return;
@@ -554,7 +558,7 @@ async function loadReid(){
   try{
     ort.env.wasm.wasmPaths=ORT_BASE;ort.env.wasm.numThreads=1;
     let src=$('murl').value.trim()||'osnet.onnx';
-    const opts={executionProviders:['webgpu','wasm'],graphOptimizationLevel:'all'};
+    const opts={graphOptimizationLevel:'all'};
     const dataUrl=$('mdata').value.trim();
     if(dataUrl&&!(reidFiles&&reidFiles.length))opts.externalData=[{path:dataUrl.split('/').pop(),data:dataUrl}];
     if(reidFiles&&reidFiles.length){
@@ -564,22 +568,45 @@ async function loadReid(){
       const ext=fl.filter(f=>f!==m);
       if(ext.length)opts.externalData=await Promise.all(ext.map(async f=>({path:f.name,data:new Uint8Array(await f.arrayBuffer())})));
     }
-    let sess,ep=navigator.gpu?'WebGPU':'WASM';
-    const make=async o=>{try{return await ort.InferenceSession.create(src,o)}catch(e){ep='WASM';return await ort.InferenceSession.create(src,{...o,executionProviders:['wasm']})}};
-    try{sess=await make(opts)}
-    catch(e){
-      if(typeof src!=='string'||opts.externalData)throw e;
-      const guess=src.replace(/\.onnx$/i,'.data');   // np. osnet.onnx → osnet.data
-      sess=await make({...opts,externalData:[{path:guess.split('/').pop(),data:guess}]});
+    // plik wag .data: jeśli pole puste, a model go potrzebuje, zgadujemy nazwę (osnet.onnx → osnet.data)
+    const create=async eps=>{
+      try{return await ort.InferenceSession.create(src,{...opts,executionProviders:eps})}
+      catch(e){
+        if(typeof src!=='string'||opts.externalData)throw e;
+        const guess=src.replace(/\.onnx$/i,'.data');opts.externalData=[{path:guess.split('/').pop(),data:guess}];
+        return await ort.InferenceSession.create(src,{...opts,executionProviders:eps})}};
+    const mkR=(sess,ep)=>{const r={sess,inName:sess.inputNames[0],outName:sess.outputNames[0],H:256,W:128,ep};
+      const md=sess.inputMetadata&&sess.inputMetadata[0];
+      if(md&&md.shape&&md.shape.length===4&&+md.shape[2]>0&&+md.shape[3]>0){r.H=+md.shape[2];r.W=+md.shape[3]}
+      return r};
+    // autotest: dwa wyraźnie różne obrazy muszą dać różne wektory, a WebGPU musi zgadzać się z obliczeniami na procesorze
+    const testImg=(r,k)=>{rcv.width=r.W;rcv.height=r.H;const g=rctx.createLinearGradient(0,0,0,r.H);
+      g.addColorStop(0,k?'#e8d6b0':'#203040');g.addColorStop(1,k?'#1a1a1a':'#c04060');rctx.fillStyle=g;rctx.fillRect(0,0,r.W,r.H);
+      rctx.fillStyle=k?'#2050c0':'#f0f0f0';rctx.fillRect(r.W*.25,r.H*(k?.15:.35),r.W*.5,r.H*.4);
+      rctx.fillStyle=k?'#d09070':'#305020';rctx.beginPath();rctx.arc(r.W/2,r.H*(k?.12:.25),r.W*.18,0,7);rctx.fill()};
+    const vecs=async r=>{testImg(r,0);const a=await runNet(r);testImg(r,1);const b=await runNet(r);return[a,b]};
+    const dot=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s};
+    const want=$('rbk').value,gpuOk=!!navigator.gpu;
+    let r=null,note='';
+    const cpu=mkR(await create(['wasm']),'WASM');
+    const[ca,cb]=await vecs(cpu);
+    log('OSNET',`autotest WASM: dwa różne obrazy → podobieństwo ${Math.round(dot(ca,cb)*100)}%`);
+    if(want!=='wasm'&&gpuOk){
+      try{
+        const gpu=mkR(await create(['webgpu']),'WebGPU');
+        const[ga,gb]=await vecs(gpu);const gSame=dot(ga,gb),agree=dot(ga,ca);
+        log('OSNET',`autotest WebGPU: różne obrazy ${Math.round(gSame*100)}%, zgodność z WASM ${Math.round(agree*100)}%`);
+        if(want==='webgpu'||(gSame<.99&&agree>.97)){r=gpu;if(want!=='webgpu')note=' ✓ autotest'}
+        else{note=' (WebGPU nie przeszło autotestu)';log('OSNET','WebGPU liczy błędnie na tym urządzeniu → używam WASM');try{gpu.sess.release()}catch(_){}}
+      }catch(e){log('OSNET','WebGPU niedostępne: '+(e.message||e))}
     }
-    const r={sess,inName:sess.inputNames[0],outName:sess.outputNames[0],H:256,W:128,ep};
-    const md=sess.inputMetadata&&sess.inputMetadata[0];   // jeśli biblioteka zna kształt wejścia, bierzemy go z modelu
-    if(md&&md.shape&&md.shape.length===4&&+md.shape[2]>0&&+md.shape[3]>0){r.H=+md.shape[2];r.W=+md.shape[3]}
-    // próbny przebieg: sprawdza, czy model działa, i mierzy czas
-    rcv.width=r.W;rcv.height=r.H;rctx.fillStyle='#777';rctx.fillRect(0,0,r.W,r.H);
-    const t0=performance.now();const v=await runNet(r);const ms=performance.now()-t0;
-    r.dim=v.length;reid=r;reidMs=ms;reidErr='';
-    mstatus(tr('rOk',{ep,dim:r.dim,w:r.W,h:r.H,ms:Math.round(ms)}));log('OSNET',`wczytany: ${ep}, wejście ${r.inName} ${r.W}×${r.H}, wyjście ${r.outName} ${r.dim}, próbny przebieg ${Math.round(ms)} ms, format ${$('norm').value}`);
+    if(r&&r!==cpu){try{cpu.sess.release()}catch(_){}}else r=cpu;
+    const[ta,tb]=r===cpu?[ca,cb]:await vecs(r);const broken=dot(ta,tb)>.995;
+    testImg(r,0);const t0=performance.now();const v=await runNet(r);const ms=performance.now()-t0;
+    const ep=r.ep+note;r.dim=v.length;reid=r;reidMs=ms;reidErr='';
+    if(broken){mstatus(tr('rBad',{ep:r.ep}));log('ERROR',`OSNet (${r.ep}) daje ten sam wektor dla różnych obrazów`)}
+    else mstatus(tr('rOk',{ep,dim:r.dim,w:r.W,h:r.H,ms:Math.round(ms)}));
+    log('OSNET',`wczytany: ${ep}, wejście ${r.inName} ${r.W}×${r.H}, wyjście ${r.outName} ${r.dim}, próbny przebieg ${Math.round(ms)} ms, format ${$('norm').value}`);
   }catch(e){reid=null;console.error(e);mstatus(tr('rFail',{e:e.message||e}));log('ERROR','OSNet: '+(e.message||e))}
   finally{reidLoading=false;tracker.clearMemory()}
 }
@@ -605,6 +632,7 @@ $('mload').onclick=()=>{reidFiles=$('mfile').files&&$('mfile').files.length?$('m
 $('mfile').addEventListener('change',()=>{reidFiles=$('mfile').files;if(reidFiles.length)loadReid()});
 $('mode').addEventListener('change',()=>{tracker.clearMemory();if($('mode').value==='osnet'&&!reid&&!reidLoading)loadReid();else if($('mode').value!=='osnet')mstatus('')});
 $('norm').addEventListener('change',()=>tracker.clearMemory());
+$('rbk').addEventListener('change',()=>{reid=null;if($('mode').value==='osnet')loadReid()});
 
 /* ---------- galeria testowa ---------- */
 const G=new Map();   // id → {t, thumbs:[{src,kind,time,sim,nearest,from}]}
@@ -670,6 +698,25 @@ function renderGallery(){
 $('gal').addEventListener('change',()=>{if(!$('gal').checked)G.clear();galDirty=true;renderGallery()});
 setInterval(()=>{galDirty=true;renderGallery()},3000);   // odśwież uśrednione odciski
 
+/* ---------- inne przedmioty: polskie nazwy kategorii COCO ---------- */
+const PLN={bicycle:'rower',car:'samochód',motorcycle:'motocykl',airplane:'samolot',bus:'autobus',train:'pociąg',truck:'ciężarówka',boat:'łódź','traffic light':'sygnalizator','fire hydrant':'hydrant','stop sign':'znak stop','parking meter':'parkometr',bench:'ławka',bird:'ptak',cat:'kot',dog:'pies',horse:'koń',sheep:'owca',cow:'krowa',elephant:'słoń',bear:'niedźwiedź',zebra:'zebra',giraffe:'żyrafa',backpack:'plecak',umbrella:'parasol',handbag:'torebka',tie:'krawat',suitcase:'walizka',frisbee:'frisbee',skis:'narty',snowboard:'snowboard','sports ball':'piłka',kite:'latawiec','baseball bat':'kij baseballowy','baseball glove':'rękawica',skateboard:'deskorolka',surfboard:'deska surfingowa','tennis racket':'rakieta',bottle:'butelka','wine glass':'kieliszek',cup:'kubek',fork:'widelec',knife:'nóż',spoon:'łyżka',bowl:'miska',banana:'banan',apple:'jabłko',sandwich:'kanapka',orange:'pomarańcza',broccoli:'brokuł',carrot:'marchewka','hot dog':'hot dog',pizza:'pizza',donut:'pączek',cake:'ciasto',chair:'krzesło',couch:'kanapa','potted plant':'roślina',bed:'łóżko','dining table':'stół',toilet:'toaleta',tv:'telewizor',laptop:'laptop',mouse:'mysz',remote:'pilot',keyboard:'klawiatura','cell phone':'telefon',microwave:'mikrofalówka',oven:'piekarnik',toaster:'toster',sink:'zlew',refrigerator:'lodówka',book:'książka',clock:'zegar',vase:'wazon',scissors:'nożyczki','teddy bear':'miś','hair drier':'suszarka',toothbrush:'szczoteczka'};
+function objName(c){return lang==='pl'?(PLN[c]||c):c}
+function drawObjects(list,scale){
+  if(!list.length)return;
+  const vw=ov.width,fs=Math.max(12,vw/55);
+  ctx.save();ctx.font=`500 ${fs}px system-ui`;ctx.lineWidth=Math.max(1,vw/600);ctx.setLineDash([6,4]);
+  for(const o of list){
+    const[x,y,w,h]=o.bbox.map(v=>v*scale);
+    ctx.strokeStyle='#ffffffb0';ctx.strokeRect(x,y,w,h);
+    const txt=`${objName(o.class)} ${Math.round(o.score*100)}%`,tw=ctx.measureText(txt).width+8;
+    ctx.save();
+    let tx=x;if(facing==='user'){ctx.translate(vw,0);ctx.scale(-1,1);tx=vw-x-tw}
+    tx=Math.min(Math.max(0,tx),vw-tw);const ty=Math.max(0,y>fs+4?y-fs-4:y);
+    ctx.setLineDash([]);ctx.fillStyle='#0a2540cc';ctx.fillRect(tx,ty,tw,fs+4);ctx.fillStyle='#fff';ctx.fillText(txt,tx+4,ty+fs);
+    ctx.restore()}
+  ctx.restore();
+}
+
 /* ---------- rysowanie ---------- */
 function draw(scale,now){
   const vw=ov.width,vh=ov.height;ctx.clearRect(0,0,vw,vh);
@@ -695,7 +742,8 @@ async function tick(){
   const net=useNet();
   if(net||$('gal').checked){if(full.width!==vw){full.width=vw;full.height=vh}fctx.drawImage(vid,0,0)}
   let raw=[];
-  try{raw=(await model.detect(work,50,c.th)).filter(p=>p.class==='person')}catch(e){console.error(e)}
+  let others=[];
+  try{const all=await model.detect(work,50,c.th);raw=all.filter(p=>p.class==='person');others=all.filter(p=>p.class!=='person')}catch(e){console.error(e)}
   if(!running)return;
   const dets=[];let te=0,ne=0;
   for(const p of raw){
@@ -716,11 +764,11 @@ async function tick(){
     G.delete(mg.from.id);galDirty=true}
   if(r.visible>S.max){S.max=r.visible;save()}
   if(ov.width!==vw){ov.width=vw;ov.height=vh}
-  draw(vw/w,now);renderStats(r.visible);
+  draw(vw/w,now);if($('objs').checked)drawObjects(others,vw/w);renderStats(r.visible);
   if($('gal').checked){collect();renderGallery()}
   const dt=performance.now()-t0,lc=tracker.lastCmp;
   const desc=t=>(t.counted?'#'+t.id:'?'+(t.tmp||''))+(t.last===now?'':`(${((now-t.last)/1000).toFixed(1)}s)`);
-  if(c.verbose)log('FRAME',`${raw.length} wykryć [${raw.map(p=>Math.round(p.score*100)+'%').join(' ')}] → ${tracker.tracks.map(desc).join(' ')||'–'} · ${Math.round(dt)} ms`);
+  if(c.verbose)log('FRAME',(others.length?`przedmioty: ${others.map(o=>o.class).join(', ')} · `:'')+`${raw.length} wykryć [${raw.map(p=>Math.round(p.score*100)+'%').join(' ')}] → ${tracker.tracks.map(desc).join(' ')||'–'} · ${Math.round(dt)} ms`);
   if(now-lastSum>10000){lastSum=now;log('STATUS',`w kadrze ${r.visible}, łącznie ${S.total} · ślady: ${tracker.tracks.map(desc).join(' ')||'–'} · pamięć wyjść: ${tracker.lost.map(t=>'#'+t.id).join(' ')||'–'} · klatka ${Math.round(dt)} ms`+(net?` · OSNet ${Math.round(reidMs)} ms/os.`:''))}
   const how=net?`OSNet ${Math.round(reidMs)} ms/os.`:($('mode').value==='osnet'?tr('rFallback'):'');
   stat.textContent=`${w}×${h} · ${dt.toFixed(0)} ms · ${tr('mem')}: ${tracker.lost.length}`+(how?' · '+how:'')+(reidErr&&net?' · ⚠ '+reidErr:'')+(lc!==null?` · ${tr('cmp')}: ${(lc*100).toFixed(0)}% (${tr('thr')} ${(c.sim*100).toFixed(0)}%)`:'')+(tracker.dupes?` · ${tr('dup')}: ${tracker.dupes}`:'');
