@@ -21,7 +21,7 @@ button{cursor:pointer}
 .nb{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
 .nb svg{width:20px;height:20px;flex:none}
 #lang{font-weight:700;min-width:52px;justify-content:center}
-@media(max-width:640px){.nb span{display:none}.nb{padding:0 11px}}
+@media(max-width:640px){.nb span{display:none}.nb{padding:0 9px}.top{gap:6px}}
 
 /* układ: telefon = jedna kolumna, laptop = kamera + pasek boczny */
 .layout{max-width:1280px;margin:0 auto;padding:0 16px 20px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);grid-template-areas:"nums" "cam" "ctl"}
@@ -76,6 +76,7 @@ button{cursor:pointer}
   <button class="nb" data-open="sh-hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i="history">Historia</span></button>
   <button class="nb" data-open="sh-gal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="9" rx="1.5"/><path d="M3 17h18M3 21h12"/></svg><span data-i="gallery">Galeria</span></button>
   <button class="nb" data-open="sh-set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-i="settings">Ustawienia</span></button>
+  <button class="nb" data-open="sh-log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>Log</span></button>
   <button class="nb" id="lang" aria-label="Language">EN</button>
 </header>
 
@@ -151,6 +152,26 @@ button{cursor:pointer}
 </aside>
 
 <style>
+.ltools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ltools .b{min-height:44px;font-size:15px}
+#logv{margin:0;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#00000040;border-radius:10px;padding:10px;color:#dfe9f5}
+#logv b{color:var(--pink);font-weight:600}
+</style>
+<aside class="sheet wide" id="sh-log" aria-hidden="true">
+  <header><h2>Log</h2><button class="x" data-close aria-label="Zamknij">×</button></header>
+  <div class="body">
+    <div class="ltools">
+      <button class="b" id="lcopy" type="button" data-i="lCopy">Kopiuj log</button>
+      <button class="b" id="lsave" type="button" data-i="lSave">Pobierz .txt</button>
+      <button class="b" id="lclear" type="button" data-i="lClear">Wyczyść</button>
+      <label class="chk" style="font-size:14px"><input id="lverb" type="checkbox"> <span data-i="lVerb">Szczegółowy (każda klatka)</span></label>
+    </div>
+    <p class="note" data-i="lNote"></p>
+    <pre id="logv"></pre>
+  </div>
+</aside>
+
+<style>
 .set{display:grid;gap:16px}
 .set fieldset{border:0;padding:0;margin:0;display:grid;gap:14px}
 .set legend{font-size:13px;font-weight:700;color:var(--sky);margin-bottom:6px;padding:0}
@@ -211,6 +232,16 @@ input[type=range]{width:100%;accent-color:var(--pink);height:32px}
 <script>
 {
 const $=id=>document.getElementById(id);
+const VERSION='2026-12-20f';
+
+/* ---------- log diagnostyczny ---------- */
+const LOG=[],LOGMAX=3000;let logDirty=false;
+function log(tag,msg){
+  const d=new Date(),ts=d.toTimeString().slice(0,8)+'.'+String(Math.floor(d.getMilliseconds()/100));
+  LOG.push(ts+' '+tag.padEnd(7)+' '+msg);if(LOG.length>LOGMAX)LOG.splice(0,LOG.length-LOGMAX);logDirty=true;
+}
+addEventListener('error',e=>log('ERROR',(e.message||'')+' @'+(e.lineno||'')));
+addEventListener('unhandledrejection',e=>log('ERROR',String(e.reason&&e.reason.message||e.reason)));
 
 /* ---------- języki ---------- */
 const L={
@@ -233,6 +264,8 @@ pl:{title:'Licznik osób',history:'Historia',gallery:'Galeria',settings:'Ustawie
  sSimN:'Podobieństwo osoby (OSNet)',hSimN:'Podobieństwo wektorów z sieci. Zwykle ta sama osoba to ok. 60–90%, inna 20–50%. Sprawdź w galerii i dopasuj.',
  rLoading:'Wczytywanie modelu OSNet…',rOk:'Model wczytany ({ep}). Wektor: {dim} liczb, wejście {w}×{h}, ok. {ms} ms na osobę.',rFail:'Nie udało się wczytać modelu: {e}',rNoOnnx:'Wśród wybranych plików nie ma pliku .onnx.',rNoOrt:'Biblioteka ONNX Runtime nie wczytała się (potrzebny internet).',
  rNone:'Model nie jest wczytany. Do czasu wczytania program używa kolorów.',rFallback:'OSNet niewczytany: używam kolorów',vec:'wektor',
+ lCopy:'Kopiuj log',lSave:'Pobierz .txt',lClear:'Wyczyść',lVerb:'Szczegółowy (każda klatka)',lCopied:'Skopiowano ✓',
+ lNote:'Skopiuj i wklej mi ten tekst zamiast zrzutów ekranu. Zawiera ustawienia, wersję i decyzje programu (kto dostał jaki numer i dlaczego). Nie zawiera obrazów. Tryb szczegółowy dopisuje każdą klatkę: włącz go tylko na krótki test.',
  frames:'klatek',mem:'pamięć wyjść',cmp:'ostatnie porównanie',thr:'próg',dup:'podwójne ramki',close:'Zamknij'},
 en:{title:'People counter',history:'History',gallery:'Gallery',settings:'Settings',now:'in view now',total:'today in total',max:'most at once',
  start:'Start analysis',stop:'Stop analysis',flip:'Switch camera',reset:'Reset day',resetSure:'Sure? Click again',
@@ -253,6 +286,8 @@ en:{title:'People counter',history:'History',gallery:'Gallery',settings:'Setting
  sSimN:'Person similarity (OSNet)',hSimN:'Similarity of the network’s vectors. The same person is usually about 60–90%, someone else 20–50%. Check in the gallery and adjust.',
  rLoading:'Loading the OSNet model…',rOk:'Model loaded ({ep}). Vector: {dim} numbers, input {w}×{h}, about {ms} ms per person.',rFail:'Could not load the model: {e}',rNoOnnx:'There is no .onnx file among the selected files.',rNoOrt:'The ONNX Runtime library did not load (internet needed).',
  rNone:'The model is not loaded. Until it is, the program uses colours.',rFallback:'OSNet not loaded: using colours',vec:'vector',
+ lCopy:'Copy log',lSave:'Download .txt',lClear:'Clear',lVerb:'Detailed (every frame)',lCopied:'Copied ✓',
+ lNote:'Copy this text and paste it to me instead of screenshots. It contains the settings, version and the program’s decisions (who got which number and why). No images. Detailed mode adds every frame: turn it on only for a short test.',
  frames:'frames',mem:'left memory',cmp:'last comparison',thr:'threshold',dup:'double boxes',close:'Close'}};
 let lang='pl';
 try{lang=localStorage.getItem('lo-lang')||(navigator.language.startsWith('pl')?'pl':'en')}catch(e){}
@@ -271,7 +306,8 @@ $('lang').onclick=()=>{lang=lang==='pl'?'en':'pl';try{localStorage.setItem('lo-l
 let openSheet=null;
 function closeSheet(){if(!openSheet)return;openSheet.classList.remove('open');openSheet.setAttribute('aria-hidden','true');$('scrim').classList.remove('on');openSheet=null}
 document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{closeSheet();openSheet=$(b.dataset.open);openSheet.classList.add('open');openSheet.setAttribute('aria-hidden','false');$('scrim').classList.add('on');
-  if(openSheet.id==='sh-gal'){galDirty=true;renderGallery()}openSheet.querySelector('[data-close]').focus()});
+  if(openSheet.id==='sh-gal'){galDirty=true;renderGallery()}
+  if(openSheet.id==='sh-log'){logDirty=true;renderLog()}openSheet.querySelector('[data-close]').focus()});
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
 $('scrim').onclick=closeSheet;
 addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
@@ -279,6 +315,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 const vid=$('vid'),ov=$('ov'),ctx=ov.getContext('2d'),msg=$('msg'),stat=$('stat');
 const full=document.createElement('canvas'),fctx=full.getContext('2d');
 const work=document.createElement('canvas'),wctx=work.getContext('2d',{willReadFrequently:true});
+let lastSum=0;
 let reid=null,reidLoading=false,reidMs=0,reidErr='',reidFiles=null;
 let model=null,modelName='',modelLoading=false,stream=null,facing='environment',running=false,timer=null,wake=null,lastVisible=0,camErr='',modelErr='';
 
@@ -288,9 +325,10 @@ const fmt={iv:v=>v+' ms',th:v=>v+'%',hits:v=>v+' '+tr('frames'),lost:v=>v+' s',s
 function val(e){return e.type==='checkbox'?e.checked:e.value}
 try{const s=JSON.parse(localStorage.getItem('lo-cfg2')||'{}');IDS.forEach(i=>{if(i in s){const e=$(i);e.type==='checkbox'?e.checked=s[i]:e.value=s[i]}})}catch(e){}
 function showCfg(){for(const k in fmt)$(k+'V').textContent=fmt[k]($(k).value);const n=$('mode').value==='osnet';$('osnetBox').hidden=!n;$('simL').hidden=n;$('simNL').hidden=!n}
+IDS.forEach(i=>$(i).addEventListener('change',()=>log('SET',i+' = '+val($(i)))));
 IDS.forEach(i=>$(i).addEventListener('input',()=>{showCfg();try{localStorage.setItem('lo-cfg2',JSON.stringify(Object.fromEntries(IDS.map(i=>[i,val($(i))]))))}catch(e){}}));
 function useNet(){return $('mode').value==='osnet'&&!!reid}
-function cfg(){return{iv:+$('iv').value,res:+$('res').value,th:$('th').value/100,hits:+$('hits').value,lost:$('lost').value*1000,reid:$('reid').checked,sim:(useNet()?$('simN').value:$('sim').value)/100,win:$('win').value*60000}}
+function cfg(){return{net:useNet(),verbose:$('lverb').checked,iv:+$('iv').value,res:+$('res').value,th:$('th').value/100,hits:+$('hits').value,lost:$('lost').value*1000,reid:$('reid').checked,sim:(useNet()?$('simN').value:$('sim').value)/100,win:$('win').value*60000}}
 
 /* ---------- statystyki dnia ---------- */
 function today(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
@@ -321,6 +359,7 @@ let resetArmed=false,resetTimer=null;
 $('reset').onclick=()=>{
   if(!resetArmed){resetArmed=true;$('reset').classList.add('warn');updateUI();resetTimer=setTimeout(()=>{resetArmed=false;$('reset').classList.remove('warn');updateUI()},3500);return}
   clearTimeout(resetTimer);resetArmed=false;$('reset').classList.remove('warn');
+  log('RESET',`wyzerowano dzień (było ${S.total})`);
   S=blank();tracker.reset();G.clear();galDirty=true;save();renderStats(0);renderGallery();ctx.clearRect(0,0,ov.width,ov.height);updateUI();
 };
 
@@ -402,9 +441,18 @@ function makeTracker(){
     if(sig&&cand.length&&cand===T.lost)T.lastCmp=bs;
     return{best,bs}}
 
+  // dziennik decyzji (dla diagnostyki); T.log ustawia strona, testy go nie potrzebują
+  T.log=null;let tmpN=0;
+  const L=(...a)=>{if(T.log)T.log(a.join(' '))};
+  const nm=t=>t.counted?'#'+t.id:'?'+(t.tmp||'');
+  const pc=x=>x==null?'–':Math.round(x*100)+'%';
+  // progi: przy kolorach luźne (kolory jednej osoby mocno się wahają), przy OSNet względne do progu z suwaka
+  const thr=c=>c.net?{loose:c.sim-.15,veto:c.sim-.2}:{loose:.3,veto:.35};
   T.update=(dets,now,c)=>{ // dets: [{box:[x,y,w,h], sig}]
+    const TH=thr(c);
     T.now=now;
     const dd=dedupe(dets);dets=dd.keep;T.dupes=dd.dropped;T.merges=[];
+    if(dd.dropped)L('DUP',`odrzucono ${dd.dropped} podwójną ramkę`);
     const live=T.tracks;let newly=0;
     // 1. dopasuj wykrycia do śladów: położenie + podobieństwo ubrania
     const pairs=[];
@@ -412,20 +460,23 @@ function makeTracker(){
       const p=posScore(t,d.box);if(p<=0)return;
       const a=similar(t.sig,d.sig);
       // ciągły ruch jest najmocniejszym dowodem: ubranie tylko rozstrzyga, gdy ramek jest kilka obok siebie
-      if(p<.25&&a!==null&&a<.35)return;
-      pairs.push([p+.5*(a===null?.5:a),ti,di])}));
+      // ciągły ruch to mocny dowód, ale przy OSNet zupełnie inna osoba w tym samym miejscu nie przejmuje numeru
+      if(a!==null&&a<TH.veto&&(c.net||p<.25)){if(c.verbose)L('VETO',`${nm(t)} ≠ wykrycie ${di}: położenie ${pc(p)}, wygląd ${pc(a)} < ${pc(TH.veto)}`);return}
+      pairs.push([p+.5*(a===null?.5:a),ti,di,p,a])}));
     pairs.sort((a,b)=>b[0]-a[0]);
     const uT=new Set(),uD=new Set();
-    for(const[,ti,di]of pairs){if(uT.has(ti)||uD.has(di))continue;uT.add(ti);uD.add(di);see(live[ti],dets[di],now)}
+    for(const[,ti,di,p,a]of pairs){if(uT.has(ti)||uD.has(di))continue;uT.add(ti);uD.add(di);see(live[ti],dets[di],now);if(c.verbose)L('MATCH',`${nm(live[ti])} ← wykrycie ${di}: położenie ${pc(p)}, wygląd ${pc(a)}`)}
     // 2. pozostałe wykrycia: ktoś chwilowo zgubiony, ktoś powracający albo nowa osoba
     dets.forEach((d,di)=>{if(uD.has(di))return;
       // a) ktoś policzony zniknął na chwilę (zasłonięty, szybki ruch): bierzemy najbardziej podobnego, z luźnym progiem
       const missing=live.filter(t=>t.counted&&t.last<now);
-      let m=bestOf(d.sig,missing);
-      if(m.best&&(d.sig===null||m.bs>=.3)){see(m.best,d,now);return}
+      let m=bestOf(d.sig,missing);const mm=m;
+      if(m.best&&(d.sig===null||m.bs>=TH.loose)){L('RESUME',`${nm(m.best)} wraca po chwilowym zgubieniu: wygląd ${pc(m.bs)} ≥ ${pc(TH.loose)}`);see(m.best,d,now);return}
       // b) ktoś, kto wyszedł i wrócił: tu wymagamy progu z suwaka
-      if(c.reid){m=bestOf(d.sig,T.lost);if(m.best&&m.bs>=c.sim){revive(m.best,m.bs);see(m.best,d,now);return}}
-      live.push(see({id:null,hits:0,first:now,counted:false},d,now))});
+      let ml={best:null,bs:0};
+      if(c.reid){ml=m=bestOf(d.sig,T.lost);if(m.best&&m.bs>=c.sim){L('RETURN',`${nm(m.best)} wrócił: wygląd ${pc(m.bs)} ≥ ${pc(c.sim)}`);revive(m.best,m.bs);see(m.best,d,now);return}}
+      const nt=see({id:null,hits:0,first:now,counted:false,tmp:String.fromCharCode(97+tmpN++%26)},d,now);live.push(nt);
+      L('NEW',`${nm(nt)} nowe wykrycie`+(mm.best?`; najbliższy zgubiony ${nm(mm.best)} ${pc(mm.bs)} < ${pc(TH.loose)}`:'')+(ml.best?`; najbliższy z pamięci wyjść ${nm(ml.best)} ${pc(ml.bs)} < ${pc(c.sim)}`:'')+(d.sig?'':'; brak wektora wyglądu'))});
     // 3. niepotwierdzona osoba: przy każdej klatce sprawdzaj, czy to nie ktoś, kto wrócił
     //    oraz przez 10 s po policzeniu: wejście bywa rozmazane, a uśredniony odcisk dopiero potem jest wiarygodny
     for(const t of[...live]){
@@ -433,9 +484,10 @@ function makeTracker(){
       const young=t.counted&&!t.returned&&now-t.countedAt<10000&&!t.sigEdge;
       if(t.counted&&!young)continue;
       let m={best:null,bs:0},ok=false;
-      if(!t.counted){m=bestOf(t.sig,live.filter(x=>x.counted&&x.last<now));ok=m.best&&m.bs>=.3}
+      if(!t.counted){m=bestOf(t.sig,live.filter(x=>x.counted&&x.last<now));ok=m.best&&m.bs>=TH.loose}
       if(!ok&&c.reid){m=bestOf(t.sig,T.lost.filter(x=>x!==t));ok=m.best&&m.bs>=c.sim}
       if(!ok)continue;
+      L('MERGE',`${nm(t)} → ${nm(m.best)}: wygląd ${pc(m.bs)}`+(t.counted?' (cofam policzenie)':''));
       live.splice(live.indexOf(t),1);revive(m.best,m.bs);m.best.box=t.box;m.best.last=now;m.best.edge=t.edge;
       if(t.counted){T.merges.push({from:t,into:m.best,sim:m.bs});if(t.id===T.nextId-1)T.nextId--}}
     // 4. potwierdzone osoby liczymy raz i dopiero wtedy dostają numer
@@ -443,20 +495,54 @@ function makeTracker(){
       t.counted=true;t.id=T.nextId++;t.countedAt=now;t.events=[{type:'count',time:now}];t.needSnap='count';newly++;
       let nb=null,ns=0;
       for(const o of[...live.filter(x=>x!==t&&x.counted),...T.lost]){const v=similar(t.sig,o.sig);if(v!==null&&v>ns){ns=v;nb=o}}
-      t.nearest=nb&&{id:nb.id,sim:ns,where:T.lost.includes(nb)?'wyszedł':nb.last===now?'widoczny w tej samej klatce':'zgubiony na chwilę'}}
+      t.nearest=nb&&{id:nb.id,sim:ns,where:T.lost.includes(nb)?'wyszedł':nb.last===now?'widoczny w tej samej klatce':'zgubiony na chwilę'};
+      L('COUNT',`?${t.tmp} → #${t.id} policzony po ${t.hits} wykryciach`+(nb?`; najbliższy #${nb.id} ${pc(ns)} (${t.nearest.where})`:''))}
     // 5. niewidziane zbyt długo przechodzą do pamięci „wyszły”
     T.tracks=live.filter(t=>{
       const max=t.counted?c.lost:Math.min(c.lost,3*c.iv+300);
       if(now-t.last<=max)return true;
-      if(t.counted&&t.sig){t.gone=now;T.lost.push(t)}
+      if(t.counted&&t.sig){t.gone=now;T.lost.push(t);L('LEFT',`${nm(t)} niewidziany ${((now-t.last)/1000).toFixed(1)} s → pamięć wyjść`)}
+      else L(t.counted?'LEFT':'DROP',`${nm(t)} `+(t.counted?'zniknął (bez wektora wyglądu)':`niepotwierdzony (${t.hits} wykryć), porzucony`));
       return false});
-    T.lost=T.lost.filter(l=>now-l.gone<c.win);
+    T.lost=T.lost.filter(l=>{if(now-l.gone<c.win)return true;L('FORGET',`${nm(l)} usunięty z pamięci wyjść`);return false});
     return{newly,merged:T.merges.length,visible:T.tracks.filter(t=>t.counted&&t.last===now).length};
   };
   return T;
 }
 /*END*/
 const tracker=makeTracker();
+tracker.log=m=>log(m.split(' ')[0],m.slice(m.indexOf(' ')+1));
+
+/* panel logu */
+function logHeader(){
+  const c=Object.fromEntries(IDS.map(i=>[i,val($(i))]));
+  return[`Licznik osób ${VERSION} · ${new Date().toLocaleString('pl-PL')}`,
+    `URL: ${location.href}`,`Przeglądarka: ${navigator.userAgent}`,
+    `Ekran: ${innerWidth}×${innerHeight} @${devicePixelRatio} · WebGPU: ${navigator.gpu?'tak':'nie'}`,
+    `Kamera: ${stream?vid.videoWidth+'×'+vid.videoHeight+' ('+facing+')':'wyłączona'} · analiza: ${running?'trwa':'stop'}`,
+    `Detektor: ${modelName||'–'} · OSNet: ${reid?`${reid.ep}, ${reid.dim} liczb, ~${Math.round(reidMs)} ms/os.`:($('mode').value==='osnet'?'NIE wczytany':'nieużywany')}`,
+    `Dziś: łącznie ${S.total}, najwięcej naraz ${S.max} · ślady: ${tracker.tracks.length} · pamięć wyjść: ${tracker.lost.length}`,
+    `Ustawienia: ${JSON.stringify(c)}`,'---'].join('\n');
+}
+function logText(){return logHeader()+'\n'+LOG.join('\n')}
+function renderLog(){
+  if(!logDirty||!openSheet||openSheet.id!=='sh-log')return;logDirty=false;
+  const esc=t=>t.replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
+  const lines=LOG.slice(-400).map(l=>{const e=esc(l);return/ (COUNT|RETURN|MERGE|ERROR|NEW) /.test(l)?e.replace(/^(\S+ \S+)/,'<b>$1</b>'):e});
+  $('logv').innerHTML=esc(logHeader())+'\n'+lines.join('\n');
+}
+setInterval(renderLog,1000);
+$('lcopy').onclick=async()=>{
+  const t=logText();
+  try{await navigator.clipboard.writeText(t)}
+  catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();try{document.execCommand('copy')}catch(_){};ta.remove()}
+  const b=$('lcopy');b.textContent=tr('lCopied');setTimeout(()=>b.textContent=tr('lCopy'),1800);
+};
+$('lsave').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([logText()],{type:'text/plain'}));
+  a.download='licznik-log-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.txt';document.body.append(a);a.click();a.remove();
+};
+$('lclear').onclick=()=>{LOG.length=0;log('LOG','wyczyszczono');logDirty=true;renderLog()};
 
 /* ---------- OSNet: wektor wyglądu z sieci neuronowej ---------- */
 const ORT_BASE='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
@@ -493,8 +579,8 @@ async function loadReid(){
     rcv.width=r.W;rcv.height=r.H;rctx.fillStyle='#777';rctx.fillRect(0,0,r.W,r.H);
     const t0=performance.now();const v=await runNet(r);const ms=performance.now()-t0;
     r.dim=v.length;reid=r;reidMs=ms;reidErr='';
-    mstatus(tr('rOk',{ep,dim:r.dim,w:r.W,h:r.H,ms:Math.round(ms)}));
-  }catch(e){reid=null;console.error(e);mstatus(tr('rFail',{e:e.message||e}))}
+    mstatus(tr('rOk',{ep,dim:r.dim,w:r.W,h:r.H,ms:Math.round(ms)}));log('OSNET',`wczytany: ${ep}, wejście ${r.inName} ${r.W}×${r.H}, wyjście ${r.outName} ${r.dim}, próbny przebieg ${Math.round(ms)} ms, format ${$('norm').value}`);
+  }catch(e){reid=null;console.error(e);mstatus(tr('rFail',{e:e.message||e}));log('ERROR','OSNet: '+(e.message||e))}
   finally{reidLoading=false;tracker.clearMemory()}
 }
 async function runNet(r){
@@ -633,6 +719,9 @@ async function tick(){
   draw(vw/w,now);renderStats(r.visible);
   if($('gal').checked){collect();renderGallery()}
   const dt=performance.now()-t0,lc=tracker.lastCmp;
+  const desc=t=>(t.counted?'#'+t.id:'?'+(t.tmp||''))+(t.last===now?'':`(${((now-t.last)/1000).toFixed(1)}s)`);
+  if(c.verbose)log('FRAME',`${raw.length} wykryć [${raw.map(p=>Math.round(p.score*100)+'%').join(' ')}] → ${tracker.tracks.map(desc).join(' ')||'–'} · ${Math.round(dt)} ms`);
+  if(now-lastSum>10000){lastSum=now;log('STATUS',`w kadrze ${r.visible}, łącznie ${S.total} · ślady: ${tracker.tracks.map(desc).join(' ')||'–'} · pamięć wyjść: ${tracker.lost.map(t=>'#'+t.id).join(' ')||'–'} · klatka ${Math.round(dt)} ms`+(net?` · OSNet ${Math.round(reidMs)} ms/os.`:''))}
   const how=net?`OSNet ${Math.round(reidMs)} ms/os.`:($('mode').value==='osnet'?tr('rFallback'):'');
   stat.textContent=`${w}×${h} · ${dt.toFixed(0)} ms · ${tr('mem')}: ${tracker.lost.length}`+(how?' · '+how:'')+(reidErr&&net?' · ⚠ '+reidErr:'')+(lc!==null?` · ${tr('cmp')}: ${(lc*100).toFixed(0)}% (${tr('thr')} ${(c.sim*100).toFixed(0)}%)`:'')+(tracker.dupes?` · ${tr('dup')}: ${tracker.dupes}`:'');
   timer=setTimeout(tick,Math.max(0,c.iv-dt));
@@ -641,8 +730,9 @@ async function tick(){
 async function loadModel(){
   const name=$('mdl').value;if(model&&modelName===name)return;
   modelLoading=true;updateUI();
-  try{model=await cocoSsd.load({base:name});modelName=name;modelErr=''}
-  catch(e){modelErr=tr('modelErr',{e:e.message});throw e}
+  const t0=performance.now();
+  try{model=await cocoSsd.load({base:name});modelName=name;modelErr='';log('MODEL',`detektor ${name} wczytany w ${Math.round(performance.now()-t0)} ms`)}
+  catch(e){modelErr=tr('modelErr',{e:e.message});log('ERROR','detektor: '+e.message);throw e}
   finally{modelLoading=false;updateUI()}
 }
 $('mdl').addEventListener('change',()=>loadModel().catch(()=>{}));
@@ -652,10 +742,11 @@ async function camStart(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false});
-  }catch(e){stream=null;camErr=tr('camErr',{e:e.message});updateUI();throw e}
+  }catch(e){stream=null;camErr=tr('camErr',{e:e.message});log('ERROR','kamera: '+e.message);updateUI();throw e}
   camErr='';vid.srcObject=stream;await vid.play();
   ov.width=vid.videoWidth;ov.height=vid.videoHeight;
   $('stage').style.setProperty('--ar',(vid.videoWidth/vid.videoHeight).toFixed(4));
+  log('CAMERA',`włączona ${vid.videoWidth}×${vid.videoHeight}, ${facing}`);
   vid.style.transform=ov.style.transform=facing==='user'?'scaleX(-1)':'';
   try{const n=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput').length;$('flip').disabled=n<2}catch(e){}
   updateUI();
@@ -663,6 +754,7 @@ async function camStart(){
 function camStop(){
   stopAnalysis();
   if(stream)stream.getTracks().forEach(t=>t.stop());
+  if(stream)log('CAMERA','wyłączona');
   stream=null;vid.srcObject=null;ctx.clearRect(0,0,ov.width,ov.height);renderStats(0);updateUI();
 }
 async function keepAwake(){try{wake=await navigator.wakeLock?.request('screen')}catch(e){}}
@@ -670,17 +762,19 @@ document.addEventListener('visibilitychange',()=>{if(running&&document.visibilit
 function stopAnalysis(){running=false;clearTimeout(timer);try{wake?.release?.()}catch(e){};wake=null;ctx.clearRect(0,0,ov.width,ov.height);stat.textContent='';renderStats(0);updateUI()}
 
 $('start').onclick=async()=>{
-  if(running||stream){camStop();return}   // Zatrzymaj = koniec analizy i wyłączenie kamery
+  if(running||stream){log('STOP',`łącznie ${S.total}`);camStop();return}   // Zatrzymaj = koniec analizy i wyłączenie kamery
   try{
     await camStart();await loadModel();
     if($('mode').value==='osnet'&&!reid&&!reidLoading)loadReid().catch(()=>{});   // nie blokuje startu; do czasu wczytania działają kolory
-    running=true;updateUI();keepAwake();tick()
+    running=true;log('START',`analiza: metoda ${$('mode').value}${$('mode').value==='osnet'&&!reid?' (OSNet jeszcze się wczytuje, na razie kolory)':''}`);updateUI();keepAwake();tick()
   }catch(e){console.error(e);camStop()}
 };
 $('flip').onclick=async()=>{facing=facing==='environment'?'user':'environment';if(stream){try{await camStart()}catch(e){}}};
 
 applyLang();
+log('INIT',`wersja ${VERSION}, język ${lang}, metoda ${$('mode').value}`);
 loadModel().catch(()=>{});
+if($('mode').value==='osnet')loadReid().catch(()=>{});
 }
 </script>
 </body>
