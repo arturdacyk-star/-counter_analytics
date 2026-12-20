@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licznik osób</title>
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--panel:#0f3158;--card:#ffffff12;--ink:#fff;--mute:#ffffffa8;--sky:#8fd3ff;--pink:#ff5c8a;--ok:#06d6a0;--line:#ffffff26}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* górny pasek */
+.top{max-width:1280px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:8px}
+.top h1{font-size:20px;margin:0 auto 0 0;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:400px){.top h1{font-size:18px}}
+.nb{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.nb svg{width:20px;height:20px;flex:none}
+#lang{font-weight:700;min-width:52px;justify-content:center}
+@media(max-width:640px){.nb span{display:none}.nb{padding:0 11px}}
+
+/* układ: telefon = jedna kolumna, laptop = kamera + pasek boczny */
+.layout{max-width:1280px;margin:0 auto;padding:0 16px 20px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);grid-template-areas:"nums" "cam" "ctl"}
+@media(min-width:900px){.layout{grid-template-columns:minmax(0,1fr) 300px;grid-template-areas:"cam nums" "cam ctl";align-items:start;gap:16px}}
+
+.nums{grid-area:nums;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.num{background:var(--card);border-radius:12px;padding:10px 12px}
+.num b{display:block;font-size:clamp(30px,8vw,44px);line-height:1.05;font-variant-numeric:tabular-nums}
+.num span{font-size:13px;color:var(--mute)}
+.num.main b{color:var(--pink)}
+@media(min-width:900px){.nums{grid-template-columns:1fr}.num{padding:14px 16px}.num b{font-size:48px}.num.main b{font-size:64px}}
+
+.cam{grid-area:cam}
+.stage{--ar:1.7778;position:relative;background:#000;border-radius:14px;overflow:hidden;margin-inline:auto;width:min(100%,calc(62dvh * var(--ar)));aspect-ratio:var(--ar)}
+@media(min-width:900px){.stage{width:min(100%,calc((100dvh - 130px) * var(--ar)))}}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--sky);background:#0a2540d9;font-size:17px}
+#msg[hidden]{display:none}
+.badge{z-index:2;position:absolute;top:10px;left:10px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:#000a;display:flex;gap:6px;align-items:center}
+.badge i{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.badge.live i{background:var(--pink);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.3}}
+#stat{font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--sky);margin-top:6px;text-align:center;overflow-wrap:anywhere}
+
+.ctl{grid-area:ctl;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.b{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:8px 12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.b svg{width:20px;height:20px;flex:none}
+.b:disabled{opacity:.45;cursor:default}
+#start{grid-column:1/-1;min-height:58px;font-size:18px;background:var(--pink);border:0;color:#fff}
+#start.on{background:#fff;color:var(--bg)}
+#reset.warn{background:#c0392b;border-color:#c0392b}
+
+/* panele wysuwane */
+.scrim{position:fixed;inset:0;background:#0009;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;top:0;right:0;height:100dvh;width:min(460px,100vw);background:var(--panel);z-index:11;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .25s ease;box-shadow:-10px 0 40px #0006;visibility:hidden}
+.sheet.wide{width:min(760px,100vw)}
+.sheet.open{transform:none;visibility:visible}
+@media(max-width:640px){.sheet,.sheet.wide{top:auto;bottom:0;width:100vw;height:90dvh;border-radius:18px 18px 0 0;transform:translateY(100%)}}
+.sheet.open,.sheet.wide.open{transform:none;visibility:visible}
+.sheet>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 10px 18px;border-bottom:1px solid var(--line)}
+.sheet h2{font-size:18px;margin:0}
+.x{width:44px;height:44px;border-radius:10px;border:0;background:transparent;font-size:26px;line-height:1}
+.body{flex:1;overflow-y:auto;padding:16px 18px 28px}
+.note{font-size:13px;color:var(--mute);margin:0 0 14px}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1 data-i="title">Licznik osób</h1>
+  <button class="nb" data-open="sh-hist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i="history">Historia</span></button>
+  <button class="nb" data-open="sh-gal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="9" rx="1.5"/><path d="M3 17h18M3 21h12"/></svg><span data-i="gallery">Galeria</span></button>
+  <button class="nb" data-open="sh-set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-i="settings">Ustawienia</span></button>
+  <button class="nb" id="lang" aria-label="Language">EN</button>
+</header>
+
+<main class="layout">
+  <section class="nums">
+    <div class="num"><b id="now">0</b><span data-i="now">teraz w kadrze</span></div>
+    <div class="num main"><b id="total">0</b><span data-i="total">dziś łącznie</span></div>
+    <div class="num"><b id="max">0</b><span data-i="max">najwięcej naraz</span></div>
+  </section>
+
+  <section class="cam">
+    <div class="stage" id="stage">
+      <video id="vid" playsinline muted></video>
+      <canvas id="ov"></canvas>
+      <div class="badge" id="badge"><i></i><span></span></div>
+      <div id="msg"></div>
+    </div>
+    <div id="stat"></div>
+  </section>
+
+  <section class="ctl">
+    <button class="b" id="start"></button>
+    <button class="b" id="cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 10l5-3v10l-5-3M3 7h12v10H3z"/></svg><span></span></button>
+    <button class="b" id="flip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg><span data-i="flip">Przełącz kamerę</span></button>
+    <button class="b" id="reset" style="grid-column:1/-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg><span></span></button>
+  </section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+
+<style>
+.hours{display:grid;gap:4px;font:13px ui-monospace,Menlo,monospace}
+.h{display:grid;grid-template-columns:3.2em minmax(0,1fr) 2.6em;gap:8px;align-items:center}
+.h i{display:block;height:16px;background:var(--pink);border-radius:3px;min-width:2px}
+.h em{font-style:normal;text-align:end}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.sum div{background:var(--card);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute)}
+.sum b{display:block;font-size:24px;color:var(--ink)}
+</style>
+<aside class="sheet" id="sh-hist" aria-hidden="true">
+  <header><h2 data-i="histTitle">Historia dnia</h2><button class="x" data-close aria-label="Zamknij">×</button></header>
+  <div class="body">
+    <div class="sum">
+      <div><b id="hTotal">0</b><span data-i="total">dziś łącznie</span></div>
+      <div><b id="hMax">0</b><span data-i="max">najwięcej naraz</span></div>
+      <div><b id="hPeak">—</b><span data-i="peak">najruchliwsza godzina</span></div>
+    </div>
+    <p class="note" data-i="histNote">Nowe osoby w poszczególnych godzinach.</p>
+    <div class="hours" id="hours"></div>
+  </div>
+</aside>
+
+<style>
+.gtop{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.card{background:var(--card);border-radius:12px;padding:10px;display:grid;gap:6px}
+.card h3{margin:0;font-size:16px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card h3 small{font-weight:400;color:var(--mute);font-size:13px}
+.thumbs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
+.thumbs figure{margin:0;flex:none;font-size:12px;color:var(--mute)}
+.thumbs img{display:block;height:120px;border-radius:6px;background:#000}
+.thumbs figcaption{max-width:190px;line-height:1.3;margin-top:4px}
+.fp{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.bar{display:flex;height:16px;border-radius:4px;overflow:hidden;background:#000}
+.bar i{display:block;height:100%}
+</style>
+<aside class="sheet wide" id="sh-gal" aria-hidden="true">
+  <header><h2 data-i="galTitle">Galeria testowa</h2><button class="x" data-close aria-label="Zamknij">×</button></header>
+  <div class="body">
+    <div class="gtop"><label class="chk"><input id="gal" type="checkbox"> <span data-i="galToggle">Zbieraj miniatury osób</span></label></div>
+    <p class="note" data-i="galNote"></p>
+    <div id="gallery"></div>
+  </div>
+</aside>
+
+<style>
+.set{display:grid;gap:16px}
+.set fieldset{border:0;padding:0;margin:0;display:grid;gap:14px}
+.set legend{font-size:13px;font-weight:700;color:var(--sky);margin-bottom:6px;padding:0}
+.set label{display:grid;gap:2px;font-size:15px}
+.set label b{font-variant-numeric:tabular-nums}
+.set small{color:var(--mute);font-size:13px}
+.set select{min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#ffffff14;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--pink);height:32px}
+.chk{display:flex!important;gap:10px;align-items:center;grid-template-columns:none}
+.chk input{width:22px;height:22px;accent-color:var(--pink);flex:none}
+</style>
+<aside class="sheet" id="sh-set" aria-hidden="true">
+  <header><h2 data-i="settings">Ustawienia</h2><button class="x" data-close aria-label="Zamknij">×</button></header>
+  <div class="body set">
+    <fieldset><legend data-i="gAnalysis">Analiza obrazu</legend>
+      <label><span><span data-i="sIv">Interwał analizy</span>: <b id="ivV"></b></span><input id="iv" type="range" min="100" max="2000" step="50" value="500"></label>
+      <label><span data-i="sRes">Rozdzielczość analizy</span>
+        <select id="res"><option value="320" data-i="r320">320 px (szybko)</option><option value="480" selected>480 px</option><option value="640" data-i="r640">640 px (osoby daleko)</option><option value="0" data-i="rFull">pełna</option></select></label>
+      <label><span><span data-i="sTh">Minimalna pewność</span>: <b id="thV"></b></span><input id="th" type="range" min="20" max="90" step="5" value="50"></label>
+      <label><span data-i="sModel">Model</span>
+        <select id="mdl"><option value="lite_mobilenet_v2" data-i="mLite">Lekki (telefon)</option><option value="mobilenet_v2" selected data-i="mFull">Dokładniejszy (laptop)</option></select></label>
+    </fieldset>
+    <fieldset><legend data-i="gCount">Liczenie</legend>
+      <label><span><span data-i="sHits">Policz po</span>: <b id="hitsV"></b></span><input id="hits" type="range" min="1" max="10" step="1" value="3"><small data-i="hHits"></small></label>
+      <label><span><span data-i="sLost">Zgubienie po</span>: <b id="lostV"></b></span><input id="lost" type="range" min="1" max="30" step="1" value="5"><small data-i="hLost"></small></label>
+    </fieldset>
+    <fieldset><legend data-i="gReid">Powracające osoby</legend>
+      <label class="chk"><input id="reid" type="checkbox" checked> <span data-i="sReid">Rozpoznawaj powracające osoby</span></label>
+      <label><span><span data-i="sSim">Podobieństwo ubrania</span>: <b id="simV"></b></span><input id="sim" type="range" min="40" max="95" step="1" value="70"><small data-i="hSim"></small></label>
+      <label><span><span data-i="sWin">Pamiętaj osobę przez</span>: <b id="winV"></b></span><input id="win" type="range" min="1" max="60" step="1" value="20"><small data-i="hWin"></small></label>
+    </fieldset>
+    <p class="note" data-i="privacy"></p>
+  </div>
+</aside>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+
+/* ---------- języki ---------- */
+const L={
+pl:{title:'Licznik osób',history:'Historia',gallery:'Galeria',settings:'Ustawienia',now:'teraz w kadrze',total:'dziś łącznie',max:'najwięcej naraz',
+ start:'Start analizy',stop:'Zatrzymaj analizę',camOn:'Włącz kamerę',camOff:'Wyłącz kamerę',flip:'Przełącz kamerę',reset:'Wyzeruj dzień',resetSure:'Na pewno? Kliknij ponownie',
+ live:'Analiza trwa',paused:'Pauza',off:'Kamera wyłączona',
+ mLoading:'Wczytywanie modelu…',mCamOff:'Kamera jest wyłączona. Naciśnij „Start analizy” albo „Włącz kamerę”.',mReady:'Kamera gotowa. Naciśnij „Start analizy”.',
+ camErr:'Brak dostępu do kamery: {e}. Strona musi być otwarta przez https (albo localhost) i mieć zgodę na kamerę.',modelErr:'Nie udało się wczytać modelu (przy pierwszym uruchomieniu potrzebny jest internet): {e}',
+ histTitle:'Historia dnia',peak:'najruchliwsza godzina',histNote:'Nowe osoby w poszczególnych godzinach.',histEmpty:'Jeszcze nikogo dziś nie policzono.',
+ galTitle:'Galeria testowa',galToggle:'Zbieraj miniatury osób',galNote:'Miniatury są tylko w pamięci tej karty przeglądarki: znikają po odświeżeniu strony i nigdzie nie są zapisywane. Paski pokazują odcisk kolorów, którym program naprawdę się posługuje.',
+ galOff:'Zaznacz „Zbieraj miniatury osób”, a każda nowo policzona osoba pojawi się tutaj.',galEmpty:'Nikt jeszcze nie został policzony.',
+ returns:'powrotów',top:'góra',bottom:'dół',counted:'policzony',returned:'wrócił',merged:'scalony z #{id}',nearest:'najbliżej #{id}: {p}% ({w})',noSimilar:'brak podobnych',
+ wLost:'wyszedł',wSame:'widoczny w tej samej klatce',wMiss:'zgubiony na chwilę',
+ gAnalysis:'Analiza obrazu',sIv:'Interwał analizy',sRes:'Rozdzielczość analizy',r320:'320 px (szybko)',r640:'640 px (osoby daleko)',rFull:'pełna',sTh:'Minimalna pewność',sModel:'Model',mLite:'Lekki (telefon)',mFull:'Dokładniejszy (laptop)',
+ gCount:'Liczenie',sHits:'Policz po',hHits:'Tyle kolejnych wykryć, zanim osoba zostanie policzona. Chroni przed fałszywymi alarmami.',sLost:'Zgubienie po',hLost:'Jak długo osoba może być zasłonięta, zanim uznamy, że wyszła.',
+ gReid:'Powracające osoby',sReid:'Rozpoznawaj powracające osoby',sSim:'Podobieństwo ubrania',hSim:'Wyżej: mniej pomyłek, ale powracające osoby częściej liczone ponownie. Pomaga odczyt „ostatnie porównanie” pod kamerą.',sWin:'Pamiętaj osobę przez',hWin:'Np. wyjście do toalety albo na papierosa.',
+ privacy:'Obraz nie jest nigdzie wysyłany ani zapisywany. Analiza odbywa się na tym urządzeniu, a zapisywane są tylko liczby.',
+ frames:'klatek',mem:'pamięć wyjść',cmp:'ostatnie porównanie',thr:'próg',dup:'podwójne ramki',close:'Zamknij'},
+en:{title:'People counter',history:'History',gallery:'Gallery',settings:'Settings',now:'in view now',total:'today in total',max:'most at once',
+ start:'Start analysis',stop:'Stop analysis',camOn:'Camera on',camOff:'Camera off',flip:'Switch camera',reset:'Reset day',resetSure:'Sure? Click again',
+ live:'Analysing',paused:'Paused',off:'Camera off',
+ mLoading:'Loading model…',mCamOff:'The camera is off. Press “Start analysis” or “Camera on”.',mReady:'Camera ready. Press “Start analysis”.',
+ camErr:'No camera access: {e}. The page must be opened over https (or localhost) and allowed to use the camera.',modelErr:'Could not load the model (an internet connection is needed on first run): {e}',
+ histTitle:'Today’s history',peak:'busiest hour',histNote:'New people per hour.',histEmpty:'Nobody has been counted yet today.',
+ galTitle:'Test gallery',galToggle:'Collect thumbnails of people',galNote:'Thumbnails live only in this browser tab’s memory: they disappear when the page is reloaded and are never saved. The bars show the colour fingerprint the program actually uses.',
+ galOff:'Tick “Collect thumbnails of people” and every newly counted person will appear here.',galEmpty:'Nobody has been counted yet.',
+ returns:'returns',top:'top',bottom:'bottom',counted:'counted',returned:'returned',merged:'merged from #{id}',nearest:'closest #{id}: {p}% ({w})',noSimilar:'no similar people',
+ wLost:'had left',wSame:'visible in the same frame',wMiss:'briefly lost',
+ gAnalysis:'Image analysis',sIv:'Analysis interval',sRes:'Analysis resolution',r320:'320 px (fast)',r640:'640 px (people far away)',rFull:'full',sTh:'Minimum confidence',sModel:'Model',mLite:'Light (phone)',mFull:'More accurate (laptop)',
+ gCount:'Counting',sHits:'Count after',hHits:'How many detections in a row before a person is counted. Guards against false alarms.',sLost:'Lost after',hLost:'How long a person can be hidden before we decide they have left.',
+ gReid:'Returning people',sReid:'Recognise returning people',sSim:'Clothing similarity',hSim:'Higher: fewer mix-ups, but returning people are counted again more often. The “last comparison” reading under the camera helps.',sWin:'Remember a person for',hWin:'E.g. a trip to the toilet or a smoke break.',
+ privacy:'The image is never sent or stored anywhere. Analysis runs on this device and only numbers are saved.',
+ frames:'frames',mem:'left memory',cmp:'last comparison',thr:'threshold',dup:'double boxes',close:'Close'}};
+let lang='pl';
+try{lang=localStorage.getItem('lo-lang')||(navigator.language.startsWith('pl')?'pl':'en')}catch(e){}
+function tr(k,p){let s=(L[lang]&&L[lang][k])??L.pl[k]??k;if(p)for(const n in p)s=s.replace('{'+n+'}',p[n]);return s}
+function applyLang(){
+  document.documentElement.lang=lang;document.title=tr('title');
+  document.querySelectorAll('[data-i]').forEach(e=>e.textContent=tr(e.dataset.i));
+  document.querySelectorAll('[data-close]').forEach(e=>e.setAttribute('aria-label',tr('close')));
+  $('lang').textContent=lang==='pl'?'EN':'PL';
+  if(!running)stat.textContent='';
+  showCfg();updateUI();renderStats(lastVisible);galDirty=true;renderGallery();
+}
+$('lang').onclick=()=>{lang=lang==='pl'?'en':'pl';try{localStorage.setItem('lo-lang',lang)}catch(e){};applyLang()};
+
+/* ---------- panele ---------- */
+let openSheet=null;
+function closeSheet(){if(!openSheet)return;openSheet.classList.remove('open');openSheet.setAttribute('aria-hidden','true');$('scrim').classList.remove('on');openSheet=null}
+document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{closeSheet();openSheet=$(b.dataset.open);openSheet.classList.add('open');openSheet.setAttribute('aria-hidden','false');$('scrim').classList.add('on');
+  if(openSheet.id==='sh-gal'){galDirty=true;renderGallery()}openSheet.querySelector('[data-close]').focus()});
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
+$('scrim').onclick=closeSheet;
+addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+const vid=$('vid'),ov=$('ov'),ctx=ov.getContext('2d'),msg=$('msg'),stat=$('stat');
+const full=document.createElement('canvas'),fctx=full.getContext('2d');
+const work=document.createElement('canvas'),wctx=work.getContext('2d',{willReadFrequently:true});
+let model=null,modelName='',modelLoading=false,stream=null,facing='environment',running=false,timer=null,wake=null,lastVisible=0,camErr='',modelErr='';
+
+/* ---------- ustawienia (zapamiętywane) ---------- */
+const IDS=['iv','res','th','hits','lost','mdl','reid','sim','win'];
+const fmt={iv:v=>v+' ms',th:v=>v+'%',hits:v=>v+' '+tr('frames'),lost:v=>v+' s',sim:v=>v+'%',win:v=>v+' min'};
+function val(e){return e.type==='checkbox'?e.checked:e.value}
+try{const s=JSON.parse(localStorage.getItem('lo-cfg2')||'{}');IDS.forEach(i=>{if(i in s){const e=$(i);e.type==='checkbox'?e.checked=s[i]:e.value=s[i]}})}catch(e){}
+function showCfg(){for(const k in fmt)$(k+'V').textContent=fmt[k]($(k).value)}
+IDS.forEach(i=>$(i).addEventListener('input',()=>{showCfg();try{localStorage.setItem('lo-cfg2',JSON.stringify(Object.fromEntries(IDS.map(i=>[i,val($(i))]))))}catch(e){}}));
+function cfg(){return{iv:+$('iv').value,res:+$('res').value,th:$('th').value/100,hits:+$('hits').value,lost:$('lost').value*1000,reid:$('reid').checked,sim:$('sim').value/100,win:$('win').value*60000}}
+
+/* ---------- statystyki dnia ---------- */
+function today(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function blank(){return{day:today(),total:0,max:0,hours:Array(24).fill(0)}}
+let S=blank();
+try{const s=JSON.parse(localStorage.getItem('lo-stats'));if(s&&s.day===today())S=s}catch(e){}
+function save(){try{localStorage.setItem('lo-stats',JSON.stringify(S))}catch(e){}}
+function rollDay(){if(S.day!==today()){S=blank();tracker.reset();G.clear();galDirty=true;save()}}
+function renderStats(nowN){
+  lastVisible=nowN;
+  $('now').textContent=nowN;$('total').textContent=$('hTotal').textContent=S.total;$('max').textContent=$('hMax').textContent=S.max;
+  const top=Math.max(...S.hours),h=new Date().getHours();
+  $('hPeak').textContent=top>0?String(S.hours.indexOf(top)).padStart(2,'0')+':00':'—';
+  const rows=S.hours.map((n,i)=>({n,i})).filter(o=>o.n>0||o.i===h);
+  $('hours').innerHTML=S.total?rows.map(o=>`<div class="h"><span>${String(o.i).padStart(2,'0')}:00</span><i style="width:${o.n/Math.max(1,top)*100}%"></i><em>${o.n}</em></div>`).join(''):`<p class="note">${tr('histEmpty')}</p>`;
+}
+
+/* ---------- przyciski ---------- */
+function updateUI(){
+  $('start').textContent=running?tr('stop'):tr('start');$('start').classList.toggle('on',running);
+  $('cam').querySelector('span').textContent=stream?tr('camOff'):tr('camOn');
+  $('reset').querySelector('span').textContent=resetArmed?tr('resetSure'):tr('reset');
+  const bd=$('badge');bd.classList.toggle('live',running);bd.querySelector('span').textContent=running?tr('live'):stream?tr('paused'):tr('off');
+  const err=camErr||(!model&&!modelLoading&&modelErr);
+  const m=err||(modelLoading?tr('mLoading'):!stream?tr('mCamOff'):!running?tr('mReady'):'');
+  msg.textContent=m;msg.hidden=!m||(running&&!err);
+}
+let resetArmed=false,resetTimer=null;
+$('reset').onclick=()=>{
+  if(!resetArmed){resetArmed=true;$('reset').classList.add('warn');updateUI();resetTimer=setTimeout(()=>{resetArmed=false;$('reset').classList.remove('warn');updateUI()},3500);return}
+  clearTimeout(resetTimer);resetArmed=false;$('reset').classList.remove('warn');
+  S=blank();tracker.reset();G.clear();galDirty=true;save();renderStats(0);renderGallery();ctx.clearRect(0,0,ov.width,ov.height);updateUI();
+};
+
+/* ---------- wygląd osoby: kolory ubrania (góra i dół sylwetki) ---------- */
+function hist(x,y,w,h){
+  x=Math.max(0,x|0);y=Math.max(0,y|0);w=Math.min(work.width-x,w|0);h=Math.min(work.height-y,h|0);
+  if(w<4||h<4)return null;
+  const d=wctx.getImageData(x,y,w,h).data,o=new Float32Array(36);let n=0;
+  for(let i=0;i<d.length;i+=8){ // co drugi piksel wystarczy
+    const r=d[i]/255,g=d[i+1]/255,bl=d[i+2]/255,mx=Math.max(r,g,bl),mn=Math.min(r,g,bl),c=mx-mn;
+    if(c<.12){o[32+Math.min(3,mx*4|0)]++}            // kolory szare: 4 przedziały jasności
+    else{const hu=mx===r?((g-bl)/c+6)%6:mx===g?(bl-r)/c+2:(r-g)/c+4;
+      o[(hu/6*8|0)%8*4+Math.min(3,c/mx*4|0)]++}      // 8 odcieni × 4 nasycenia
+    n++}
+  for(let i=0;i<o.length;i++)o[i]/=n;
+  return o;
+}
+function signature(b,W,H){
+  const up=hist(b[0]+b[2]*.25,b[1]+b[3]*.15,b[2]*.5,b[3]*.35);   // tułów
+  const lo=hist(b[0]+b[2]*.25,b[1]+b[3]*.58,b[2]*.5,b[3]*.3);    // spodnie / spódnica
+  if(!up)return null;
+  const e=W*.02;
+  return{up,lo,edge:b[0]<e||b[0]+b[2]>W-e};   // sylwetka ucięta przez boczną krawędź kadru
+}
+
+/*TRACKER*/
+function bhat(a,b){let s=0;for(let i=0;i<a.length;i++)s+=Math.sqrt(a[i]*b[i]);return s}
+function similar(a,b){
+  if(!a||!b)return null;
+  const u=bhat(a.up,b.up);
+  return a.lo&&b.lo?.65*u+.35*bhat(a.lo,b.lo):u;
+}
+function iou(a,b){
+  const x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]),x2=Math.min(a[0]+a[2],b[0]+b[2]),y2=Math.min(a[1]+a[3],b[1]+b[3]);
+  const I=Math.max(0,x2-x1)*Math.max(0,y2-y1);return I/(a[2]*a[3]+b[2]*b[3]-I||1)}
+function posScore(t,d){
+  const o=iou(t.box,d);if(o>.1)return o;
+  const dx=(t.box[0]+t.box[2]/2)-(d[0]+d[2]/2),dy=(t.box[1]+t.box[3]/2)-(d[1]+d[3]/2);
+  const dist=Math.hypot(dx,dy),lim=Math.max(t.box[2],t.box[3]);
+  return dist<lim?.1*(1-dist/lim):0}
+function contain(big,small){ // jaka część mniejszej ramki leży w większej
+  const x1=Math.max(big[0],small[0]),y1=Math.max(big[1],small[1]),x2=Math.min(big[0]+big[2],small[0]+small[2]),y2=Math.min(big[1]+big[3],small[1]+small[3]);
+  return Math.max(0,x2-x1)*Math.max(0,y2-y1)/(small[2]*small[3]||1)}
+function dedupe(dets){
+  const keep=[];let dropped=0;
+  for(const d of[...dets].sort((a,b)=>b.box[2]*b.box[3]-a.box[2]*a.box[3])){
+    const dup=keep.some(k=>contain(k.box,d.box)>.75&&Math.abs((k.box[0]+k.box[2]/2)-(d.box[0]+d.box[2]/2))<.3*k.box[2]);
+    if(dup)dropped++;else keep.push(d)}
+  return{keep,dropped}}
+function makeTracker(){
+  const T={tracks:[],lost:[],nextId:1,lastCmp:null};
+  T.reset=()=>{T.tracks=[];T.lost=[];T.lastCmp=null;T.nextId=1};
+  // wygląd uczymy się tylko z pełnych sylwetek; ucięta służy wyłącznie do porównań
+  function blend(t,s){
+    if(!s)return;
+    if(!t.sig||(t.sigEdge&&!s.edge)){t.sig={up:Float32Array.from(s.up),lo:s.lo&&Float32Array.from(s.lo)};t.sigEdge=s.edge;return}
+    if(s.edge)return;
+    for(const k of['up','lo']){
+      if(t.sig[k]&&s[k])for(let i=0;i<s[k].length;i++)t.sig[k][i]=t.sig[k][i]*.85+s[k][i]*.15;
+      else if(s[k])t.sig[k]=Float32Array.from(s[k])}
+  }
+  function see(t,d,now){t.box=d.box;t.last=now;t.hits++;t.edge=!!(d.sig&&d.sig.edge);blend(t,d.sig);return t}
+  function revive(t,sim){const i=T.lost.indexOf(t);if(i>=0){T.lost.splice(i,1);T.tracks.push(t);t.returned=true;t.events.push({type:'return',time:T.now,sim});t.needSnap='return'}}
+  function bestOf(sig,cand){
+    let best=null,bs=0;
+    for(const x of cand){const s=similar(sig,x.sig);if(s!==null&&s>bs){bs=s;best=x}}
+    if(sig&&cand.length&&cand===T.lost)T.lastCmp=bs;
+    return{best,bs}}
+
+  T.update=(dets,now,c)=>{ // dets: [{box:[x,y,w,h], sig}]
+    T.now=now;
+    const dd=dedupe(dets);dets=dd.keep;T.dupes=dd.dropped;T.merges=[];
+    const live=T.tracks;let newly=0;
+    // 1. dopasuj wykrycia do śladów: położenie + podobieństwo ubrania
+    const pairs=[];
+    live.forEach((t,ti)=>dets.forEach((d,di)=>{
+      const p=posScore(t,d.box);if(p<=0)return;
+      const a=similar(t.sig,d.sig);
+      // ciągły ruch jest najmocniejszym dowodem: ubranie tylko rozstrzyga, gdy ramek jest kilka obok siebie
+      if(p<.25&&a!==null&&a<.35)return;
+      pairs.push([p+.5*(a===null?.5:a),ti,di])}));
+    pairs.sort((a,b)=>b[0]-a[0]);
+    const uT=new Set(),uD=new Set();
+    for(const[,ti,di]of pairs){if(uT.has(ti)||uD.has(di))continue;uT.add(ti);uD.add(di);see(live[ti],dets[di],now)}
+    // 2. pozostałe wykrycia: ktoś chwilowo zgubiony, ktoś powracający albo nowa osoba
+    dets.forEach((d,di)=>{if(uD.has(di))return;
+      // a) ktoś policzony zniknął na chwilę (zasłonięty, szybki ruch): bierzemy najbardziej podobnego, z luźnym progiem
+      const missing=live.filter(t=>t.counted&&t.last<now);
+      let m=bestOf(d.sig,missing);
+      if(m.best&&(d.sig===null||m.bs>=.3)){see(m.best,d,now);return}
+      // b) ktoś, kto wyszedł i wrócił: tu wymagamy progu z suwaka
+      if(c.reid){m=bestOf(d.sig,T.lost);if(m.best&&m.bs>=c.sim){revive(m.best,m.bs);see(m.best,d,now);return}}
+      live.push(see({id:null,hits:0,first:now,counted:false},d,now))});
+    // 3. niepotwierdzona osoba: przy każdej klatce sprawdzaj, czy to nie ktoś, kto wrócił
+    //    oraz przez 10 s po policzeniu: wejście bywa rozmazane, a uśredniony odcisk dopiero potem jest wiarygodny
+    for(const t of[...live]){
+      if(t.last!==now||!t.sig)continue;
+      const young=t.counted&&!t.returned&&now-t.countedAt<10000&&!t.sigEdge;
+      if(t.counted&&!young)continue;
+      let m={best:null,bs:0},ok=false;
+      if(!t.counted){m=bestOf(t.sig,live.filter(x=>x.counted&&x.last<now));ok=m.best&&m.bs>=.3}
+      if(!ok&&c.reid){m=bestOf(t.sig,T.lost.filter(x=>x!==t));ok=m.best&&m.bs>=c.sim}
+      if(!ok)continue;
+      live.splice(live.indexOf(t),1);revive(m.best,m.bs);m.best.box=t.box;m.best.last=now;m.best.edge=t.edge;
+      if(t.counted){T.merges.push({from:t,into:m.best,sim:m.bs});if(t.id===T.nextId-1)T.nextId--}}
+    // 4. potwierdzone osoby liczymy raz i dopiero wtedy dostają numer
+    for(const t of live)if(!t.counted&&t.hits>=c.hits){
+      t.counted=true;t.id=T.nextId++;t.countedAt=now;t.events=[{type:'count',time:now}];t.needSnap='count';newly++;
+      let nb=null,ns=0;
+      for(const o of[...live.filter(x=>x!==t&&x.counted),...T.lost]){const v=similar(t.sig,o.sig);if(v!==null&&v>ns){ns=v;nb=o}}
+      t.nearest=nb&&{id:nb.id,sim:ns,where:T.lost.includes(nb)?'wyszedł':nb.last===now?'widoczny w tej samej klatce':'zgubiony na chwilę'}}
+    // 5. niewidziane zbyt długo przechodzą do pamięci „wyszły”
+    T.tracks=live.filter(t=>{
+      const max=t.counted?c.lost:Math.min(c.lost,3*c.iv+300);
+      if(now-t.last<=max)return true;
+      if(t.counted&&t.sig){t.gone=now;T.lost.push(t)}
+      return false});
+    T.lost=T.lost.filter(l=>now-l.gone<c.win);
+    return{newly,merged:T.merges.length,visible:T.tracks.filter(t=>t.counted&&t.last===now).length};
+  };
+  return T;
+}
+/*END*/
+const tracker=makeTracker();
+
+/* ---------- galeria testowa ---------- */
+const G=new Map();   // id → {t, thumbs:[{src,kind,time,sim,nearest,from}]}
+let galDirty=false;
+function hm(ms){return new Date(ms).toLocaleTimeString(lang==='pl'?'pl-PL':'en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+function snapshot(t){
+  // wycinek z pełnej rozdzielczości tej samej klatki, na której było wykrycie
+  const k=full.width/work.width,[x,y,w,h]=t.box.map(v=>v*k),pad=.08*w;
+  const sx=Math.max(0,x-pad),sy=Math.max(0,y-pad),sw=Math.min(full.width-sx,w+2*pad),sh=Math.min(full.height-sy,h+2*pad);
+  if(sw<8||sh<8)return null;
+  const H=220,cv=document.createElement('canvas');cv.height=H;cv.width=Math.max(1,Math.round(sw*H/sh));
+  const g=cv.getContext('2d');
+  if(facing==='user'){g.translate(cv.width,0);g.scale(-1,1)}
+  g.drawImage(full,sx,sy,sw,sh,0,0,cv.width,cv.height);
+  return cv.toDataURL('image/jpeg',.75);
+}
+function collect(){
+  for(const t of tracker.tracks){
+    if(!t.counted||!t.needSnap||t.last!==tracker.now)continue;
+    t.snapTries=(t.snapTries||0)+1;
+    if(t.edge&&t.snapTries<6)continue;   // czekamy na pełną sylwetkę
+    const src=snapshot(t);if(!src)continue;
+    let e=G.get(t.id);if(!e){e={t,thumbs:[]};G.set(t.id,e)}
+    const ev=t.events[t.events.length-1];
+    e.thumbs.push({src,kind:t.needSnap,time:ev.time,sim:ev.sim,nearest:t.needSnap==='count'?t.nearest:null});
+    if(e.thumbs.length>6)e.thumbs.splice(1,1);
+    t.needSnap=null;t.snapTries=0;galDirty=true;
+  }
+}
+function capLabel(x){
+  if(x.kind==='merged')return tr('merged',{id:x.from})+' · '+Math.round(x.sim*100)+'%';
+  if(x.kind==='return')return tr('returned')+' '+hm(x.time)+(x.sim!=null?' · '+Math.round(x.sim*100)+'%':'');
+  const nb=x.nearest,w={'wyszedł':'wLost','widoczny w tej samej klatce':'wSame','zgubiony na chwilę':'wMiss'}[nb&&nb.where];
+  return tr('counted')+' '+hm(x.time)+'<br>'+(nb?tr('nearest',{id:nb.id,p:Math.round(nb.sim*100),w:tr(w)}):tr('noSimilar'));
+}
+function binColor(i){
+  if(i>=32)return`hsl(0 0% ${12+(i-32)*25}%)`;
+  return`hsl(${(i>>2)*45} ${30+(i&3)*22}% ${45+(i&3)*3}%)`;
+}
+function fpBar(h){
+  if(!h)return'<div class="bar"></div>';
+  return'<div class="bar">'+Array.from(h).map((v,i)=>v>.01?`<i style="width:${(v*100).toFixed(1)}%;background:${binColor(i)}"></i>`:'').join('')+'</div>';
+}
+function renderGallery(){
+  if(!galDirty||!openSheet||openSheet.id!=='sh-gal')return;
+  galDirty=false;
+  if(!$('gal').checked){$('gallery').innerHTML=`<p class="note">${tr('galOff')}</p>`;return}
+  const rows=[...G.values()].sort((a,b)=>a.t.id-b.t.id);
+  $('gallery').innerHTML=rows.map(({t,thumbs})=>{
+    const ret=t.events.filter(e=>e.type==='return').length;
+    return`<div class="card"><h3>#${t.id}<small>${hm(t.events[0].time)} · ${tr('returns')}: ${ret}</small></h3>
+      <div class="thumbs">${thumbs.map(x=>`<figure><img src="${x.src}" alt=""><figcaption>${capLabel(x)}</figcaption></figure>`).join('')}</div>
+      <div class="fp"><span>${tr('top')}</span>${fpBar(t.sig&&t.sig.up)}</div>
+      <div class="fp"><span>${tr('bottom')}</span>${fpBar(t.sig&&t.sig.lo)}</div></div>`}).join('')||`<p class="note">${tr('galEmpty')}</p>`;
+}
+$('gal').addEventListener('change',()=>{if(!$('gal').checked)G.clear();galDirty=true;renderGallery()});
+setInterval(()=>{galDirty=true;renderGallery()},3000);   // odśwież uśrednione odciski
+
+/* ---------- rysowanie ---------- */
+function draw(scale,now){
+  const vw=ov.width,vh=ov.height;ctx.clearRect(0,0,vw,vh);
+  const lw=Math.max(2,vw/300),fs=Math.max(14,vw/40);ctx.font=`600 ${fs}px system-ui`;ctx.lineWidth=lw;
+  tracker.tracks.filter(t=>t.last===now).forEach(t=>{
+    const[x,y,w,h]=t.box.map(v=>v*scale),col=t.counted?(t.returned?'#8fd3ff':'#06d6a0'):'#ffffff80';
+    ctx.strokeStyle=col;ctx.strokeRect(x,y,w,h);
+    const txt=t.counted?'#'+t.id+(t.returned?' ↺':''):'?';
+    const tw=ctx.measureText(txt).width+10;ctx.save();
+    let tx=x;if(facing==='user'){ctx.translate(vw,0);ctx.scale(-1,1);tx=vw-x-tw}
+    tx=Math.min(Math.max(0,tx),vw-tw);   // napis zawsze w kadrze
+    const ty=Math.max(0,y>fs+6?y-fs-6:y);ctx.fillStyle=col;ctx.fillRect(tx,ty,tw,fs+6);
+    ctx.fillStyle='#0a2540';ctx.fillText(txt,tx+5,ty+fs);ctx.restore()});
+}
+
+/* ---------- pętla analizy ---------- */
+async function tick(){
+  if(!running||!stream)return;
+  const t0=performance.now(),now=Date.now(),c=cfg(),vw=vid.videoWidth,vh=vid.videoHeight;
+  if(!vw){timer=setTimeout(tick,100);return}
+  const w=c.res&&c.res<vw?c.res:vw,h=Math.round(vh*w/vw);
+  work.width=w;work.height=h;wctx.drawImage(vid,0,0,w,h);
+  if($('gal').checked){if(full.width!==vw){full.width=vw;full.height=vh}fctx.drawImage(vid,0,0)}
+  let raw=[];
+  try{raw=(await model.detect(work,50,c.th)).filter(p=>p.class==='person')}catch(e){console.error(e)}
+  if(!running)return;
+  const dets=raw.map(p=>({box:p.bbox,sig:signature(p.bbox,w,h)}));
+  rollDay();
+  const r=tracker.update(dets,now,c);
+  if(r.newly){S.total+=r.newly;S.hours[new Date().getHours()]+=r.newly;save()}
+  for(const mg of tracker.merges){
+    const hh=new Date(mg.from.countedAt).getHours();S.hours[hh]=Math.max(0,S.hours[hh]-1);S.total=Math.max(0,S.total-1);save();
+    const a=G.get(mg.from.id),b=G.get(mg.into.id);
+    if(a&&b)b.thumbs.push(...a.thumbs.map(x=>({src:x.src,kind:'merged',from:mg.from.id,sim:mg.sim})));
+    G.delete(mg.from.id);galDirty=true}
+  if(r.visible>S.max){S.max=r.visible;save()}
+  if(ov.width!==vw){ov.width=vw;ov.height=vh}
+  draw(vw/w,now);renderStats(r.visible);
+  if($('gal').checked){collect();renderGallery()}
+  const dt=performance.now()-t0,lc=tracker.lastCmp;
+  stat.textContent=`${w}×${h} · ${dt.toFixed(0)} ms · ${tr('mem')}: ${tracker.lost.length}`+(lc!==null?` · ${tr('cmp')}: ${(lc*100).toFixed(0)}% (${tr('thr')} ${(c.sim*100).toFixed(0)}%)`:'')+(tracker.dupes?` · ${tr('dup')}: ${tracker.dupes}`:'');
+  timer=setTimeout(tick,Math.max(0,c.iv-dt));
+}
+
+async function loadModel(){
+  const name=$('mdl').value;if(model&&modelName===name)return;
+  modelLoading=true;updateUI();
+  try{model=await cocoSsd.load({base:name});modelName=name;modelErr=''}
+  catch(e){modelErr=tr('modelErr',{e:e.message});throw e}
+  finally{modelLoading=false;updateUI()}
+}
+$('mdl').addEventListener('change',()=>loadModel().catch(()=>{}));
+
+/* ---------- kamera ---------- */
+async function camStart(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false});
+  }catch(e){stream=null;camErr=tr('camErr',{e:e.message});updateUI();throw e}
+  camErr='';vid.srcObject=stream;await vid.play();
+  ov.width=vid.videoWidth;ov.height=vid.videoHeight;
+  $('stage').style.setProperty('--ar',(vid.videoWidth/vid.videoHeight).toFixed(4));
+  vid.style.transform=ov.style.transform=facing==='user'?'scaleX(-1)':'';
+  try{const n=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput').length;$('flip').disabled=n<2}catch(e){}
+  updateUI();
+}
+function camStop(){
+  stopAnalysis();
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=null;vid.srcObject=null;ctx.clearRect(0,0,ov.width,ov.height);renderStats(0);updateUI();
+}
+async function keepAwake(){try{wake=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(running&&document.visibilityState==='visible')keepAwake()});
+function stopAnalysis(){running=false;clearTimeout(timer);try{wake?.release?.()}catch(e){};wake=null;ctx.clearRect(0,0,ov.width,ov.height);stat.textContent='';renderStats(0);updateUI()}
+
+$('start').onclick=async()=>{
+  if(running){stopAnalysis();return}
+  try{if(!stream)await camStart();await loadModel();running=true;updateUI();keepAwake();tick()}catch(e){console.error(e)}
+};
+$('cam').onclick=async()=>{if(stream)camStop();else{try{await camStart()}catch(e){}}};
+$('flip').onclick=async()=>{facing=facing==='environment'?'user':'environment';if(stream){try{await camStart()}catch(e){}}};
+
+applyLang();
+loadModel().catch(()=>{});
+}
+</script>
+</body>
+</html>
