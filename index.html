@@ -98,9 +98,8 @@ button{cursor:pointer}
 
   <section class="ctl">
     <button class="b" id="start"></button>
-    <button class="b" id="cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 10l5-3v10l-5-3M3 7h12v10H3z"/></svg><span></span></button>
     <button class="b" id="flip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/></svg><span data-i="flip">Przełącz kamerę</span></button>
-    <button class="b" id="reset" style="grid-column:1/-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg><span></span></button>
+    <button class="b" id="reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg><span></span></button>
   </section>
 </main>
 
@@ -162,6 +161,13 @@ button{cursor:pointer}
 input[type=range]{width:100%;accent-color:var(--pink);height:32px}
 .chk{display:flex!important;gap:10px;align-items:center;grid-template-columns:none}
 .chk input{width:22px;height:22px;accent-color:var(--pink);flex:none}
+.set input[type=text]{min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#ffffff14;color:var(--ink);font:16px ui-monospace,Menlo,monospace}
+.set input[type=file]{font-size:14px;color:var(--mute)}
+.sub{display:grid;gap:12px;padding:12px;border-radius:12px;background:#00000026}
+.sub[hidden]{display:none}
+#mstatus{margin:0;overflow-wrap:anywhere}
+.emb{display:flex;height:16px;border-radius:4px;overflow:hidden}
+.emb i{flex:1;height:100%}
 </style>
 <aside class="sheet" id="sh-set" aria-hidden="true">
   <header><h2 data-i="settings">Ustawienia</h2><button class="x" data-close aria-label="Zamknij">×</button></header>
@@ -180,7 +186,19 @@ input[type=range]{width:100%;accent-color:var(--pink);height:32px}
     </fieldset>
     <fieldset><legend data-i="gReid">Powracające osoby</legend>
       <label class="chk"><input id="reid" type="checkbox" checked> <span data-i="sReid">Rozpoznawaj powracające osoby</span></label>
-      <label><span><span data-i="sSim">Podobieństwo ubrania</span>: <b id="simV"></b></span><input id="sim" type="range" min="40" max="95" step="1" value="70"><small data-i="hSim"></small></label>
+      <label><span data-i="sMode">Metoda rozpoznawania</span>
+        <select id="mode"><option value="color" data-i="modeColor">Kolory ubrania (proste)</option><option value="osnet" data-i="modeOsnet">OSNet: sieć neuronowa (eksperymentalne)</option></select></label>
+      <div id="osnetBox" class="sub">
+        <label><span data-i="sMurl">Adres pliku modelu</span><input id="murl" type="text" value="osnet.onnx" spellcheck="false" autocapitalize="off"></label>
+        <label><span data-i="sMdata">Plik wag .data (tylko jeśli jest w paczce)</span><input id="mdata" type="text" value="osnet.data" placeholder="osnet.data" spellcheck="false" autocapitalize="off"></label>
+        <label><span data-i="sMfile">…albo wybierz plik z dysku (.onnx, ewentualnie z plikiem .data)</span><input id="mfile" type="file" accept=".onnx,.data,.bin" multiple></label>
+        <label><span data-i="sNorm">Format wejścia modelu</span>
+          <select id="norm"><option value="01" data-i="n01">Wartości 0–1 (Qualcomm AI Hub)</option><option value="imagenet" data-i="nImg">Normalizacja ImageNet (torchreid)</option></select></label>
+        <button class="b" id="mload" type="button" data-i="mLoad">Wczytaj model</button>
+        <p class="note" id="mstatus"></p>
+      </div>
+      <label id="simL"><span><span data-i="sSim">Podobieństwo ubrania</span>: <b id="simV"></b></span><input id="sim" type="range" min="40" max="95" step="1" value="70"><small data-i="hSim"></small></label>
+      <label id="simNL"><span><span data-i="sSimN">Podobieństwo osoby (OSNet)</span>: <b id="simNV"></b></span><input id="simN" type="range" min="30" max="95" step="1" value="65"><small data-i="hSimN"></small></label>
       <label><span><span data-i="sWin">Pamiętaj osobę przez</span>: <b id="winV"></b></span><input id="win" type="range" min="1" max="60" step="1" value="20"><small data-i="hWin"></small></label>
     </fieldset>
     <p class="note" data-i="privacy"></p>
@@ -189,6 +207,7 @@ input[type=range]{width:100%;accent-color:var(--pink);height:32px}
 
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -196,12 +215,12 @@ const $=id=>document.getElementById(id);
 /* ---------- języki ---------- */
 const L={
 pl:{title:'Licznik osób',history:'Historia',gallery:'Galeria',settings:'Ustawienia',now:'teraz w kadrze',total:'dziś łącznie',max:'najwięcej naraz',
- start:'Start analizy',stop:'Zatrzymaj analizę',camOn:'Włącz kamerę',camOff:'Wyłącz kamerę',flip:'Przełącz kamerę',reset:'Wyzeruj dzień',resetSure:'Na pewno? Kliknij ponownie',
+ start:'Start analizy',stop:'Zatrzymaj analizę',flip:'Przełącz kamerę',reset:'Wyzeruj dzień',resetSure:'Na pewno? Kliknij ponownie',
  live:'Analiza trwa',paused:'Pauza',off:'Kamera wyłączona',
- mLoading:'Wczytywanie modelu…',mCamOff:'Kamera jest wyłączona. Naciśnij „Start analizy” albo „Włącz kamerę”.',mReady:'Kamera gotowa. Naciśnij „Start analizy”.',
+ mLoading:'Wczytywanie modelu…',mCamOff:'Naciśnij „Start analizy”: kamera włączy się i zacznie się liczenie.',mReady:'',
  camErr:'Brak dostępu do kamery: {e}. Strona musi być otwarta przez https (albo localhost) i mieć zgodę na kamerę.',modelErr:'Nie udało się wczytać modelu (przy pierwszym uruchomieniu potrzebny jest internet): {e}',
  histTitle:'Historia dnia',peak:'najruchliwsza godzina',histNote:'Nowe osoby w poszczególnych godzinach.',histEmpty:'Jeszcze nikogo dziś nie policzono.',
- galTitle:'Galeria testowa',galToggle:'Zbieraj miniatury osób',galNote:'Miniatury są tylko w pamięci tej karty przeglądarki: znikają po odświeżeniu strony i nigdzie nie są zapisywane. Paski pokazują odcisk kolorów, którym program naprawdę się posługuje.',
+ galTitle:'Galeria testowa',galToggle:'Zbieraj miniatury osób',galNote:'Miniatury są tylko w pamięci tej karty przeglądarki: znikają po odświeżeniu strony i nigdzie nie są zapisywane. Paski pokazują to, czym program naprawdę się posługuje: odcisk kolorów albo wektor z sieci OSNet.',
  galOff:'Zaznacz „Zbieraj miniatury osób”, a każda nowo policzona osoba pojawi się tutaj.',galEmpty:'Nikt jeszcze nie został policzony.',
  returns:'powrotów',top:'góra',bottom:'dół',counted:'policzony',returned:'wrócił',merged:'scalony z #{id}',nearest:'najbliżej #{id}: {p}% ({w})',noSimilar:'brak podobnych',
  wLost:'wyszedł',wSame:'widoczny w tej samej klatce',wMiss:'zgubiony na chwilę',
@@ -209,14 +228,19 @@ pl:{title:'Licznik osób',history:'Historia',gallery:'Galeria',settings:'Ustawie
  gCount:'Liczenie',sHits:'Policz po',hHits:'Tyle kolejnych wykryć, zanim osoba zostanie policzona. Chroni przed fałszywymi alarmami.',sLost:'Zgubienie po',hLost:'Jak długo osoba może być zasłonięta, zanim uznamy, że wyszła.',
  gReid:'Powracające osoby',sReid:'Rozpoznawaj powracające osoby',sSim:'Podobieństwo ubrania',hSim:'Wyżej: mniej pomyłek, ale powracające osoby częściej liczone ponownie. Pomaga odczyt „ostatnie porównanie” pod kamerą.',sWin:'Pamiętaj osobę przez',hWin:'Np. wyjście do toalety albo na papierosa.',
  privacy:'Obraz nie jest nigdzie wysyłany ani zapisywany. Analiza odbywa się na tym urządzeniu, a zapisywane są tylko liczby.',
+ sMode:'Metoda rozpoznawania',modeColor:'Kolory ubrania (proste)',modeOsnet:'OSNet: sieć neuronowa (eksperymentalne)',sMurl:'Adres pliku modelu',sMfile:'…albo wybierz plik z dysku (.onnx, ewentualnie z plikiem .data)',
+ sMdata:'Plik wag .data (tylko jeśli jest w paczce)',sNorm:'Format wejścia modelu',n01:'Wartości 0–1 (Qualcomm AI Hub)',nImg:'Normalizacja ImageNet (torchreid)',mLoad:'Wczytaj model',
+ sSimN:'Podobieństwo osoby (OSNet)',hSimN:'Podobieństwo wektorów z sieci. Zwykle ta sama osoba to ok. 60–90%, inna 20–50%. Sprawdź w galerii i dopasuj.',
+ rLoading:'Wczytywanie modelu OSNet…',rOk:'Model wczytany ({ep}). Wektor: {dim} liczb, wejście {w}×{h}, ok. {ms} ms na osobę.',rFail:'Nie udało się wczytać modelu: {e}',rNoOnnx:'Wśród wybranych plików nie ma pliku .onnx.',rNoOrt:'Biblioteka ONNX Runtime nie wczytała się (potrzebny internet).',
+ rNone:'Model nie jest wczytany. Do czasu wczytania program używa kolorów.',rFallback:'OSNet niewczytany: używam kolorów',vec:'wektor',
  frames:'klatek',mem:'pamięć wyjść',cmp:'ostatnie porównanie',thr:'próg',dup:'podwójne ramki',close:'Zamknij'},
 en:{title:'People counter',history:'History',gallery:'Gallery',settings:'Settings',now:'in view now',total:'today in total',max:'most at once',
- start:'Start analysis',stop:'Stop analysis',camOn:'Camera on',camOff:'Camera off',flip:'Switch camera',reset:'Reset day',resetSure:'Sure? Click again',
+ start:'Start analysis',stop:'Stop analysis',flip:'Switch camera',reset:'Reset day',resetSure:'Sure? Click again',
  live:'Analysing',paused:'Paused',off:'Camera off',
- mLoading:'Loading model…',mCamOff:'The camera is off. Press “Start analysis” or “Camera on”.',mReady:'Camera ready. Press “Start analysis”.',
+ mLoading:'Loading model…',mCamOff:'Press “Start analysis”: the camera turns on and counting begins.',mReady:'',
  camErr:'No camera access: {e}. The page must be opened over https (or localhost) and allowed to use the camera.',modelErr:'Could not load the model (an internet connection is needed on first run): {e}',
  histTitle:'Today’s history',peak:'busiest hour',histNote:'New people per hour.',histEmpty:'Nobody has been counted yet today.',
- galTitle:'Test gallery',galToggle:'Collect thumbnails of people',galNote:'Thumbnails live only in this browser tab’s memory: they disappear when the page is reloaded and are never saved. The bars show the colour fingerprint the program actually uses.',
+ galTitle:'Test gallery',galToggle:'Collect thumbnails of people',galNote:'Thumbnails live only in this browser tab’s memory: they disappear when the page is reloaded and are never saved. The bars show what the program actually uses: the colour fingerprint or the OSNet vector.',
  galOff:'Tick “Collect thumbnails of people” and every newly counted person will appear here.',galEmpty:'Nobody has been counted yet.',
  returns:'returns',top:'top',bottom:'bottom',counted:'counted',returned:'returned',merged:'merged from #{id}',nearest:'closest #{id}: {p}% ({w})',noSimilar:'no similar people',
  wLost:'had left',wSame:'visible in the same frame',wMiss:'briefly lost',
@@ -224,6 +248,11 @@ en:{title:'People counter',history:'History',gallery:'Gallery',settings:'Setting
  gCount:'Counting',sHits:'Count after',hHits:'How many detections in a row before a person is counted. Guards against false alarms.',sLost:'Lost after',hLost:'How long a person can be hidden before we decide they have left.',
  gReid:'Returning people',sReid:'Recognise returning people',sSim:'Clothing similarity',hSim:'Higher: fewer mix-ups, but returning people are counted again more often. The “last comparison” reading under the camera helps.',sWin:'Remember a person for',hWin:'E.g. a trip to the toilet or a smoke break.',
  privacy:'The image is never sent or stored anywhere. Analysis runs on this device and only numbers are saved.',
+ sMode:'Recognition method',modeColor:'Clothing colours (simple)',modeOsnet:'OSNet: neural network (experimental)',sMurl:'Model file address',sMfile:'…or pick a file from disk (.onnx, plus a .data file if there is one)',
+ sMdata:'Weights file .data (only if the package has one)',sNorm:'Model input format',n01:'Values 0–1 (Qualcomm AI Hub)',nImg:'ImageNet normalisation (torchreid)',mLoad:'Load model',
+ sSimN:'Person similarity (OSNet)',hSimN:'Similarity of the network’s vectors. The same person is usually about 60–90%, someone else 20–50%. Check in the gallery and adjust.',
+ rLoading:'Loading the OSNet model…',rOk:'Model loaded ({ep}). Vector: {dim} numbers, input {w}×{h}, about {ms} ms per person.',rFail:'Could not load the model: {e}',rNoOnnx:'There is no .onnx file among the selected files.',rNoOrt:'The ONNX Runtime library did not load (internet needed).',
+ rNone:'The model is not loaded. Until it is, the program uses colours.',rFallback:'OSNet not loaded: using colours',vec:'vector',
  frames:'frames',mem:'left memory',cmp:'last comparison',thr:'threshold',dup:'double boxes',close:'Close'}};
 let lang='pl';
 try{lang=localStorage.getItem('lo-lang')||(navigator.language.startsWith('pl')?'pl':'en')}catch(e){}
@@ -250,16 +279,18 @@ addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 const vid=$('vid'),ov=$('ov'),ctx=ov.getContext('2d'),msg=$('msg'),stat=$('stat');
 const full=document.createElement('canvas'),fctx=full.getContext('2d');
 const work=document.createElement('canvas'),wctx=work.getContext('2d',{willReadFrequently:true});
+let reid=null,reidLoading=false,reidMs=0,reidErr='',reidFiles=null;
 let model=null,modelName='',modelLoading=false,stream=null,facing='environment',running=false,timer=null,wake=null,lastVisible=0,camErr='',modelErr='';
 
 /* ---------- ustawienia (zapamiętywane) ---------- */
-const IDS=['iv','res','th','hits','lost','mdl','reid','sim','win'];
-const fmt={iv:v=>v+' ms',th:v=>v+'%',hits:v=>v+' '+tr('frames'),lost:v=>v+' s',sim:v=>v+'%',win:v=>v+' min'};
+const IDS=['iv','res','th','hits','lost','mdl','reid','sim','win','mode','murl','mdata','norm','simN'];
+const fmt={iv:v=>v+' ms',th:v=>v+'%',hits:v=>v+' '+tr('frames'),lost:v=>v+' s',sim:v=>v+'%',simN:v=>v+'%',win:v=>v+' min'};
 function val(e){return e.type==='checkbox'?e.checked:e.value}
 try{const s=JSON.parse(localStorage.getItem('lo-cfg2')||'{}');IDS.forEach(i=>{if(i in s){const e=$(i);e.type==='checkbox'?e.checked=s[i]:e.value=s[i]}})}catch(e){}
-function showCfg(){for(const k in fmt)$(k+'V').textContent=fmt[k]($(k).value)}
+function showCfg(){for(const k in fmt)$(k+'V').textContent=fmt[k]($(k).value);const n=$('mode').value==='osnet';$('osnetBox').hidden=!n;$('simL').hidden=n;$('simNL').hidden=!n}
 IDS.forEach(i=>$(i).addEventListener('input',()=>{showCfg();try{localStorage.setItem('lo-cfg2',JSON.stringify(Object.fromEntries(IDS.map(i=>[i,val($(i))]))))}catch(e){}}));
-function cfg(){return{iv:+$('iv').value,res:+$('res').value,th:$('th').value/100,hits:+$('hits').value,lost:$('lost').value*1000,reid:$('reid').checked,sim:$('sim').value/100,win:$('win').value*60000}}
+function useNet(){return $('mode').value==='osnet'&&!!reid}
+function cfg(){return{iv:+$('iv').value,res:+$('res').value,th:$('th').value/100,hits:+$('hits').value,lost:$('lost').value*1000,reid:$('reid').checked,sim:(useNet()?$('simN').value:$('sim').value)/100,win:$('win').value*60000}}
 
 /* ---------- statystyki dnia ---------- */
 function today(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
@@ -280,7 +311,6 @@ function renderStats(nowN){
 /* ---------- przyciski ---------- */
 function updateUI(){
   $('start').textContent=running?tr('stop'):tr('start');$('start').classList.toggle('on',running);
-  $('cam').querySelector('span').textContent=stream?tr('camOff'):tr('camOn');
   $('reset').querySelector('span').textContent=resetArmed?tr('resetSure'):tr('reset');
   const bd=$('badge');bd.classList.toggle('live',running);bd.querySelector('span').textContent=running?tr('live'):stream?tr('paused'):tr('off');
   const err=camErr||(!model&&!modelLoading&&modelErr);
@@ -320,6 +350,11 @@ function signature(b,W,H){
 function bhat(a,b){let s=0;for(let i=0;i<a.length;i++)s+=Math.sqrt(a[i]*b[i]);return s}
 function similar(a,b){
   if(!a||!b)return null;
+  if(a.emb||b.emb){            // wektory z sieci OSNet: podobieństwo kosinusowe
+    if(!a.emb||!b.emb||a.emb.length!==b.emb.length)return null;
+    let s=0;for(let i=0;i<a.emb.length;i++)s+=a.emb[i]*b.emb[i];
+    return Math.max(0,s)}
+  if(!a.up||!b.up)return null;
   const u=bhat(a.up,b.up);
   return a.lo&&b.lo?.65*u+.35*bhat(a.lo,b.lo):u;
 }
@@ -343,11 +378,18 @@ function dedupe(dets){
 function makeTracker(){
   const T={tracks:[],lost:[],nextId:1,lastCmp:null};
   T.reset=()=>{T.tracks=[];T.lost=[];T.lastCmp=null;T.nextId=1};
+  T.clearMemory=()=>{T.tracks=[];T.lost=[];T.lastCmp=null};   // np. po zmianie metody rozpoznawania
   // wygląd uczymy się tylko z pełnych sylwetek; ucięta służy wyłącznie do porównań
   function blend(t,s){
     if(!s)return;
-    if(!t.sig||(t.sigEdge&&!s.edge)){t.sig={up:Float32Array.from(s.up),lo:s.lo&&Float32Array.from(s.lo)};t.sigEdge=s.edge;return}
+    const kind=x=>x.emb?'emb':'col';
+    if(!t.sig||kind(t.sig)!==kind(s)||(t.sigEdge&&!s.edge)){
+      t.sig=s.emb?{emb:Float32Array.from(s.emb)}:{up:Float32Array.from(s.up),lo:s.lo&&Float32Array.from(s.lo)};t.sigEdge=s.edge;return}
     if(s.edge)return;
+    if(s.emb){   // średnia krocząca wektora, potem z powrotem długość 1
+      const e=t.sig.emb;let n=0;
+      for(let i=0;i<e.length;i++){e[i]=e[i]*.85+s.emb[i]*.15;n+=e[i]*e[i]}
+      n=Math.sqrt(n)||1;for(let i=0;i<e.length;i++)e[i]/=n;return}
     for(const k of['up','lo']){
       if(t.sig[k]&&s[k])for(let i=0;i<s[k].length;i++)t.sig[k][i]=t.sig[k][i]*.85+s[k][i]*.15;
       else if(s[k])t.sig[k]=Float32Array.from(s[k])}
@@ -416,6 +458,68 @@ function makeTracker(){
 /*END*/
 const tracker=makeTracker();
 
+/* ---------- OSNet: wektor wyglądu z sieci neuronowej ---------- */
+const ORT_BASE='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+const rcv=document.createElement('canvas'),rctx=rcv.getContext('2d',{willReadFrequently:true});
+function mstatus(t){$('mstatus').textContent=t}
+async function loadReid(){
+  if(typeof ort==='undefined'){reid=null;mstatus(tr('rNoOrt'));return}
+  reidLoading=true;mstatus(tr('rLoading'));
+  try{
+    ort.env.wasm.wasmPaths=ORT_BASE;ort.env.wasm.numThreads=1;
+    let src=$('murl').value.trim()||'osnet.onnx';
+    const opts={executionProviders:['webgpu','wasm'],graphOptimizationLevel:'all'};
+    const dataUrl=$('mdata').value.trim();
+    if(dataUrl&&!(reidFiles&&reidFiles.length))opts.externalData=[{path:dataUrl.split('/').pop(),data:dataUrl}];
+    if(reidFiles&&reidFiles.length){
+      const fl=[...reidFiles],m=fl.find(f=>/\.onnx$/i.test(f.name));
+      if(!m)throw new Error(tr('rNoOnnx'));
+      src=new Uint8Array(await m.arrayBuffer());
+      const ext=fl.filter(f=>f!==m);
+      if(ext.length)opts.externalData=await Promise.all(ext.map(async f=>({path:f.name,data:new Uint8Array(await f.arrayBuffer())})));
+    }
+    let sess,ep=navigator.gpu?'WebGPU':'WASM';
+    const make=async o=>{try{return await ort.InferenceSession.create(src,o)}catch(e){ep='WASM';return await ort.InferenceSession.create(src,{...o,executionProviders:['wasm']})}};
+    try{sess=await make(opts)}
+    catch(e){
+      if(typeof src!=='string'||opts.externalData)throw e;
+      const guess=src.replace(/\.onnx$/i,'.data');   // np. osnet.onnx → osnet.data
+      sess=await make({...opts,externalData:[{path:guess.split('/').pop(),data:guess}]});
+    }
+    const r={sess,inName:sess.inputNames[0],outName:sess.outputNames[0],H:256,W:128,ep};
+    const md=sess.inputMetadata&&sess.inputMetadata[0];   // jeśli biblioteka zna kształt wejścia, bierzemy go z modelu
+    if(md&&md.shape&&md.shape.length===4&&+md.shape[2]>0&&+md.shape[3]>0){r.H=+md.shape[2];r.W=+md.shape[3]}
+    // próbny przebieg: sprawdza, czy model działa, i mierzy czas
+    rcv.width=r.W;rcv.height=r.H;rctx.fillStyle='#777';rctx.fillRect(0,0,r.W,r.H);
+    const t0=performance.now();const v=await runNet(r);const ms=performance.now()-t0;
+    r.dim=v.length;reid=r;reidMs=ms;reidErr='';
+    mstatus(tr('rOk',{ep,dim:r.dim,w:r.W,h:r.H,ms:Math.round(ms)}));
+  }catch(e){reid=null;console.error(e);mstatus(tr('rFail',{e:e.message||e}))}
+  finally{reidLoading=false;tracker.clearMemory()}
+}
+async function runNet(r){
+  const{H,W}=r,d=rctx.getImageData(0,0,W,H).data,n=H*W,f=new Float32Array(3*n);
+  const img=$('norm').value==='imagenet',M=[.485,.456,.406],SD=[.229,.224,.225];
+  for(let p=0,i=0;p<n;p++,i+=4)for(let c=0;c<3;c++){const v=d[i+c]/255;f[c*n+p]=img?(v-M[c])/SD[c]:v}
+  const out=await r.sess.run({[r.inName]:new ort.Tensor('float32',f,[1,3,H,W])});
+  const raw=out[r.outName].data,e=new Float32Array(raw.length);let s=0;
+  for(let i=0;i<raw.length;i++){e[i]=raw[i];s+=e[i]*e[i]}
+  s=Math.sqrt(s)||1;for(let i=0;i<e.length;i++)e[i]/=s;
+  return e;
+}
+async function embedBox(b){
+  // wycinek z pełnej rozdzielczości, rozciągnięty do rozmiaru wejścia sieci (tak jak przy jej trenowaniu)
+  const k=full.width/work.width,x=Math.max(0,b[0]*k),y=Math.max(0,b[1]*k),w=Math.min(full.width-x,b[2]*k),h=Math.min(full.height-y,b[3]*k);
+  if(w<4||h<4)return null;
+  rcv.width=reid.W;rcv.height=reid.H;rctx.drawImage(full,x,y,w,h,0,0,reid.W,reid.H);
+  return runNet(reid);
+}
+function isEdge(b,W){const e=W*.02;return b[0]<e||b[0]+b[2]>W-e}
+$('mload').onclick=()=>{reidFiles=$('mfile').files&&$('mfile').files.length?$('mfile').files:null;loadReid()};
+$('mfile').addEventListener('change',()=>{reidFiles=$('mfile').files;if(reidFiles.length)loadReid()});
+$('mode').addEventListener('change',()=>{tracker.clearMemory();if($('mode').value==='osnet'&&!reid&&!reidLoading)loadReid();else if($('mode').value!=='osnet')mstatus('')});
+$('norm').addEventListener('change',()=>tracker.clearMemory());
+
 /* ---------- galeria testowa ---------- */
 const G=new Map();   // id → {t, thumbs:[{src,kind,time,sim,nearest,from}]}
 let galDirty=false;
@@ -458,6 +562,12 @@ function fpBar(h){
   if(!h)return'<div class="bar"></div>';
   return'<div class="bar">'+Array.from(h).map((v,i)=>v>.01?`<i style="width:${(v*100).toFixed(1)}%;background:${binColor(i)}"></i>`:'').join('')+'</div>';
 }
+function embStrip(e){
+  // 512 liczb ściśniętych do 64 pól: niebieskie ujemne, różowe dodatnie
+  const n=64,step=Math.ceil(e.length/n);let mx=1e-6;const v=[];
+  for(let i=0;i<n;i++){let s=0;for(let j=i*step;j<Math.min(e.length,(i+1)*step);j++)s+=e[j];v.push(s);mx=Math.max(mx,Math.abs(s))}
+  return'<div class="emb">'+v.map(x=>`<i style="background:hsl(${x<0?205:340} 80% ${(14+56*Math.abs(x)/mx).toFixed(0)}%)"></i>`).join('')+'</div>';
+}
 function renderGallery(){
   if(!galDirty||!openSheet||openSheet.id!=='sh-gal')return;
   galDirty=false;
@@ -467,8 +577,9 @@ function renderGallery(){
     const ret=t.events.filter(e=>e.type==='return').length;
     return`<div class="card"><h3>#${t.id}<small>${hm(t.events[0].time)} · ${tr('returns')}: ${ret}</small></h3>
       <div class="thumbs">${thumbs.map(x=>`<figure><img src="${x.src}" alt=""><figcaption>${capLabel(x)}</figcaption></figure>`).join('')}</div>
-      <div class="fp"><span>${tr('top')}</span>${fpBar(t.sig&&t.sig.up)}</div>
-      <div class="fp"><span>${tr('bottom')}</span>${fpBar(t.sig&&t.sig.lo)}</div></div>`}).join('')||`<p class="note">${tr('galEmpty')}</p>`;
+      ${t.sig&&t.sig.emb?`<div class="fp"><span>${tr('vec')}</span>${embStrip(t.sig.emb)}</div>`:
+      `<div class="fp"><span>${tr('top')}</span>${fpBar(t.sig&&t.sig.up)}</div>
+      <div class="fp"><span>${tr('bottom')}</span>${fpBar(t.sig&&t.sig.lo)}</div>`}</div>`}).join('')||`<p class="note">${tr('galEmpty')}</p>`;
 }
 $('gal').addEventListener('change',()=>{if(!$('gal').checked)G.clear();galDirty=true;renderGallery()});
 setInterval(()=>{galDirty=true;renderGallery()},3000);   // odśwież uśrednione odciski
@@ -495,11 +606,20 @@ async function tick(){
   if(!vw){timer=setTimeout(tick,100);return}
   const w=c.res&&c.res<vw?c.res:vw,h=Math.round(vh*w/vw);
   work.width=w;work.height=h;wctx.drawImage(vid,0,0,w,h);
-  if($('gal').checked){if(full.width!==vw){full.width=vw;full.height=vh}fctx.drawImage(vid,0,0)}
+  const net=useNet();
+  if(net||$('gal').checked){if(full.width!==vw){full.width=vw;full.height=vh}fctx.drawImage(vid,0,0)}
   let raw=[];
   try{raw=(await model.detect(work,50,c.th)).filter(p=>p.class==='person')}catch(e){console.error(e)}
   if(!running)return;
-  const dets=raw.map(p=>({box:p.bbox,sig:signature(p.bbox,w,h)}));
+  const dets=[];let te=0,ne=0;
+  for(const p of raw){
+    let sig=null;
+    if(net){
+      if(ne<10){try{const t1=performance.now(),emb=await embedBox(p.bbox);te+=performance.now()-t1;ne++;sig=emb&&{emb,edge:isEdge(p.bbox,w)}}catch(e){reidErr=e.message||String(e);console.error(e)}}
+    }else sig=signature(p.bbox,w,h);
+    dets.push({box:p.bbox,sig})}
+  if(ne)reidMs=reidMs*.7+te/ne*.3;
+  if(!running)return;
   rollDay();
   const r=tracker.update(dets,now,c);
   if(r.newly){S.total+=r.newly;S.hours[new Date().getHours()]+=r.newly;save()}
@@ -513,7 +633,8 @@ async function tick(){
   draw(vw/w,now);renderStats(r.visible);
   if($('gal').checked){collect();renderGallery()}
   const dt=performance.now()-t0,lc=tracker.lastCmp;
-  stat.textContent=`${w}×${h} · ${dt.toFixed(0)} ms · ${tr('mem')}: ${tracker.lost.length}`+(lc!==null?` · ${tr('cmp')}: ${(lc*100).toFixed(0)}% (${tr('thr')} ${(c.sim*100).toFixed(0)}%)`:'')+(tracker.dupes?` · ${tr('dup')}: ${tracker.dupes}`:'');
+  const how=net?`OSNet ${Math.round(reidMs)} ms/os.`:($('mode').value==='osnet'?tr('rFallback'):'');
+  stat.textContent=`${w}×${h} · ${dt.toFixed(0)} ms · ${tr('mem')}: ${tracker.lost.length}`+(how?' · '+how:'')+(reidErr&&net?' · ⚠ '+reidErr:'')+(lc!==null?` · ${tr('cmp')}: ${(lc*100).toFixed(0)}% (${tr('thr')} ${(c.sim*100).toFixed(0)}%)`:'')+(tracker.dupes?` · ${tr('dup')}: ${tracker.dupes}`:'');
   timer=setTimeout(tick,Math.max(0,c.iv-dt));
 }
 
@@ -549,10 +670,13 @@ document.addEventListener('visibilitychange',()=>{if(running&&document.visibilit
 function stopAnalysis(){running=false;clearTimeout(timer);try{wake?.release?.()}catch(e){};wake=null;ctx.clearRect(0,0,ov.width,ov.height);stat.textContent='';renderStats(0);updateUI()}
 
 $('start').onclick=async()=>{
-  if(running){stopAnalysis();return}
-  try{if(!stream)await camStart();await loadModel();running=true;updateUI();keepAwake();tick()}catch(e){console.error(e)}
+  if(running||stream){camStop();return}   // Zatrzymaj = koniec analizy i wyłączenie kamery
+  try{
+    await camStart();await loadModel();
+    if($('mode').value==='osnet'&&!reid&&!reidLoading)loadReid().catch(()=>{});   // nie blokuje startu; do czasu wczytania działają kolory
+    running=true;updateUI();keepAwake();tick()
+  }catch(e){console.error(e);camStop()}
 };
-$('cam').onclick=async()=>{if(stream)camStop();else{try{await camStart()}catch(e){}}};
 $('flip').onclick=async()=>{facing=facing==='environment'?'user':'environment';if(stream){try{await camStart()}catch(e){}}};
 
 applyLang();
