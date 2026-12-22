@@ -197,12 +197,15 @@ input[type=range]{width:100%;accent-color:var(--pink);height:32px}
       <label><span><span data-i="sIv">Interwał analizy</span>: <b id="ivV"></b></span><input id="iv" type="range" min="100" max="2000" step="50" value="500"></label>
       <label><span data-i="sRes">Rozdzielczość analizy</span>
         <select id="res"><option value="320" data-i="r320">320 px (szybko)</option><option value="480" selected>480 px</option><option value="640" data-i="r640">640 px (osoby daleko)</option><option value="0" data-i="rFull">pełna</option></select></label>
-      <label><span><span data-i="sTh">Minimalna pewność</span>: <b id="thV"></b></span><input id="th" type="range" min="20" max="90" step="5" value="50"></label>
-      <label class="chk"><input id="objs" type="checkbox"> <span data-i="sObjs">Pokazuj też inne przedmioty (bez liczenia)</span></label>
       <label><span data-i="sModel">Model</span>
         <select id="mdl"><option value="lite_mobilenet_v2" data-i="mLite">Lekki (telefon)</option><option value="mobilenet_v2" selected data-i="mFull">Dokładniejszy (laptop)</option></select></label>
+      <label><span><span data-i="sTh">Pewność wykrycia</span>: <b id="thV"></b></span><input id="th" type="range" min="20" max="90" step="5" value="50"><small data-i="hTh"></small></label>
+      <label class="chk"><input id="objs" type="checkbox"> <span data-i="sObjs">Pokazuj też inne przedmioty (bez liczenia)</span></label>
     </fieldset>
     <fieldset><legend data-i="gCount">Liczenie</legend>
+      <label><span><span data-i="sCth">Pewność do policzenia</span>: <b id="cthV"></b></span><input id="cth" type="range" min="30" max="95" step="5" value="70"><small data-i="hCth"></small></label>
+      <label><span><span data-i="sMinh">Minimalna wysokość osoby</span>: <b id="minhV"></b></span><input id="minh" type="range" min="0" max="60" step="5" value="20"><small data-i="hMinh"></small></label>
+      <label class="chk"><input id="full1" type="checkbox" checked> <span data-i="sFull">Licz tylko osoby choć raz widoczne w całości</span></label>
       <label><span><span data-i="sHits">Policz po</span>: <b id="hitsV"></b></span><input id="hits" type="range" min="1" max="10" step="1" value="3"><small data-i="hHits"></small></label>
       <label><span><span data-i="sLost">Zgubienie po</span>: <b id="lostV"></b></span><input id="lost" type="range" min="1" max="30" step="1" value="5"><small data-i="hLost"></small></label>
     </fieldset>
@@ -235,7 +238,7 @@ input[type=range]{width:100%;accent-color:var(--pink);height:32px}
 <script>
 {
 const $=id=>document.getElementById(id);
-const VERSION='2026-12-20g';
+const VERSION='2026-12-20h';
 
 /* ---------- log diagnostyczny ---------- */
 const LOG=[],LOGMAX=3000;let logDirty=false;
@@ -258,7 +261,7 @@ pl:{title:'Licznik osób',history:'Historia',gallery:'Galeria',settings:'Ustawie
  galOff:'Zaznacz „Zbieraj miniatury osób”, a każda nowo policzona osoba pojawi się tutaj.',galEmpty:'Nikt jeszcze nie został policzony.',
  returns:'powrotów',top:'góra',bottom:'dół',counted:'policzony',returned:'wrócił',merged:'scalony z #{id}',nearest:'najbliżej #{id}: {p}% ({w})',noSimilar:'brak podobnych',
  wLost:'wyszedł',wSame:'widoczny w tej samej klatce',wMiss:'zgubiony na chwilę',
- gAnalysis:'Analiza obrazu',sIv:'Interwał analizy',sRes:'Rozdzielczość analizy',r320:'320 px (szybko)',r640:'640 px (osoby daleko)',rFull:'pełna',sTh:'Minimalna pewność',sModel:'Model',mLite:'Lekki (telefon)',mFull:'Dokładniejszy (laptop)',
+ gAnalysis:'Analiza obrazu',sIv:'Interwał analizy',sRes:'Rozdzielczość analizy',r320:'320 px (szybko)',r640:'640 px (osoby daleko)',rFull:'pełna',sTh:'Pewność wykrycia',hTh:'Słabsze wykrycia są całkiem pomijane. Zapamiętywana osobno dla każdego modelu.',sCth:'Pewność do policzenia',hCth:'Osoba jest śledzona już od progu wykrycia, ale liczona dopiero, gdy choć raz osiągnie ten próg. Osobno dla każdego modelu.',sMinh:'Minimalna wysokość osoby',hMinh:'Ramki niższe niż ten procent wysokości kadru są pomijane (np. sama ręka albo noga przy kamerze). 0% wyłącza filtr.',sFull:'Licz tylko osoby choć raz widoczne w całości (ramka nie dotyka boku ani góry kadru)',sModel:'Model',mLite:'Lekki (telefon)',mFull:'Dokładniejszy (laptop)',
  gCount:'Liczenie',sHits:'Policz po',hHits:'Tyle kolejnych wykryć, zanim osoba zostanie policzona. Chroni przed fałszywymi alarmami.',sLost:'Zgubienie po',hLost:'Jak długo osoba może być zasłonięta, zanim uznamy, że wyszła.',
  gReid:'Powracające osoby',sReid:'Rozpoznawaj powracające osoby',sSim:'Podobieństwo ubrania',hSim:'Wyżej: mniej pomyłek, ale powracające osoby częściej liczone ponownie. Pomaga odczyt „ostatnie porównanie” pod kamerą.',sWin:'Pamiętaj osobę przez',hWin:'Np. wyjście do toalety albo na papierosa.',
  privacy:'Obraz nie jest nigdzie wysyłany ani zapisywany. Analiza odbywa się na tym urządzeniu, a zapisywane są tylko liczby.',
@@ -280,7 +283,7 @@ en:{title:'People counter',history:'History',gallery:'Gallery',settings:'Setting
  galOff:'Tick “Collect thumbnails of people” and every newly counted person will appear here.',galEmpty:'Nobody has been counted yet.',
  returns:'returns',top:'top',bottom:'bottom',counted:'counted',returned:'returned',merged:'merged from #{id}',nearest:'closest #{id}: {p}% ({w})',noSimilar:'no similar people',
  wLost:'had left',wSame:'visible in the same frame',wMiss:'briefly lost',
- gAnalysis:'Image analysis',sIv:'Analysis interval',sRes:'Analysis resolution',r320:'320 px (fast)',r640:'640 px (people far away)',rFull:'full',sTh:'Minimum confidence',sModel:'Model',mLite:'Light (phone)',mFull:'More accurate (laptop)',
+ gAnalysis:'Image analysis',sIv:'Analysis interval',sRes:'Analysis resolution',r320:'320 px (fast)',r640:'640 px (people far away)',rFull:'full',sTh:'Detection confidence',hTh:'Weaker detections are ignored completely. Remembered separately for each model.',sCth:'Confidence to count',hCth:'A person is tracked from the detection threshold but counted only once they reach this one. Separate for each model.',sMinh:'Minimum person height',hMinh:'Boxes shorter than this share of the frame height are ignored (e.g. just an arm or a leg near the camera). 0% turns the filter off.',sFull:'Count only people seen whole at least once (box not touching the side or top of the frame)',sModel:'Model',mLite:'Light (phone)',mFull:'More accurate (laptop)',
  gCount:'Counting',sHits:'Count after',hHits:'How many detections in a row before a person is counted. Guards against false alarms.',sLost:'Lost after',hLost:'How long a person can be hidden before we decide they have left.',
  gReid:'Returning people',sReid:'Recognise returning people',sSim:'Clothing similarity',hSim:'Higher: fewer mix-ups, but returning people are counted again more often. The “last comparison” reading under the camera helps.',sWin:'Remember a person for',hWin:'E.g. a trip to the toilet or a smoke break.',
  privacy:'The image is never sent or stored anywhere. Analysis runs on this device and only numbers are saved.',
@@ -323,15 +326,23 @@ let reid=null,reidLoading=false,reidMs=0,reidErr='',reidFiles=null;
 let model=null,modelName='',modelLoading=false,stream=null,facing='environment',running=false,timer=null,wake=null,lastVisible=0,camErr='',modelErr='';
 
 /* ---------- ustawienia (zapamiętywane) ---------- */
-const IDS=['iv','res','th','hits','lost','mdl','objs','reid','sim','win','mode','murl','mdata','norm','rbk','simN'];
-const fmt={iv:v=>v+' ms',th:v=>v+'%',hits:v=>v+' '+tr('frames'),lost:v=>v+' s',sim:v=>v+'%',simN:v=>v+'%',win:v=>v+' min'};
+const IDS=['iv','res','hits','lost','mdl','objs','minh','full1','reid','sim','win','mode','murl','mdata','norm','rbk','simN'];
+const fmt={iv:v=>v+' ms',th:v=>v+'%',cth:v=>v+'%',minh:v=>v+'%',hits:v=>v+' '+tr('frames'),lost:v=>v+' s',sim:v=>v+'%',simN:v=>v+'%',win:v=>v+' min'};
 function val(e){return e.type==='checkbox'?e.checked:e.value}
 try{const s=JSON.parse(localStorage.getItem('lo-cfg2')||'{}');IDS.forEach(i=>{if(i in s){const e=$(i);e.type==='checkbox'?e.checked=s[i]:e.value=s[i]}})}catch(e){}
 function showCfg(){for(const k in fmt)$(k+'V').textContent=fmt[k]($(k).value);const n=$('mode').value==='osnet';$('osnetBox').hidden=!n;$('simL').hidden=n;$('simNL').hidden=!n}
 IDS.forEach(i=>$(i).addEventListener('change',()=>log('SET',i+' = '+val($(i)))));
 IDS.forEach(i=>$(i).addEventListener('input',()=>{showCfg();try{localStorage.setItem('lo-cfg2',JSON.stringify(Object.fromEntries(IDS.map(i=>[i,val($(i))]))))}catch(e){}}));
 function useNet(){return $('mode').value==='osnet'&&!!reid}
-function cfg(){return{net:useNet(),verbose:$('lverb').checked,iv:+$('iv').value,res:+$('res').value,th:$('th').value/100,hits:+$('hits').value,lost:$('lost').value*1000,reid:$('reid').checked,sim:(useNet()?$('simN').value:$('sim').value)/100,win:$('win').value*60000}}
+/* progi pewności zależą od modelu: każdy model ma swoje, zapamiętywane osobno */
+const PM_DEF={lite_mobilenet_v2:{th:40,cth:60},mobilenet_v2:{th:50,cth:70}};
+function pmAll(){try{return JSON.parse(localStorage.getItem('lo-pm')||'{}')}catch(e){return{}}}
+function pmLoad(){const m=$('mdl').value,v=pmAll()[m]||PM_DEF[m]||{th:50,cth:70};$('th').value=v.th;$('cth').value=v.cth;showCfg()}
+function pmSave(){const o=pmAll();o[$('mdl').value]={th:+$('th').value,cth:+$('cth').value};try{localStorage.setItem('lo-pm',JSON.stringify(o))}catch(e){}}
+for(const i of['th','cth']){$(i).addEventListener('input',()=>{showCfg();pmSave()});$(i).addEventListener('change',()=>log('SET',`${i} = ${$(i).value} (model ${$('mdl').value})`))}
+$('mdl').addEventListener('change',pmLoad);
+pmLoad();
+function cfg(){return{net:useNet(),verbose:$('lverb').checked,cth:$('cth').value/100,minh:$('minh').value/100,needFull:$('full1').checked,iv:+$('iv').value,res:+$('res').value,th:$('th').value/100,hits:+$('hits').value,lost:$('lost').value*1000,reid:$('reid').checked,sim:(useNet()?$('simN').value:$('sim').value)/100,win:$('win').value*60000}}
 
 /* ---------- statystyki dnia ---------- */
 function today(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
@@ -437,7 +448,8 @@ function makeTracker(){
       if(t.sig[k]&&s[k])for(let i=0;i<s[k].length;i++)t.sig[k][i]=t.sig[k][i]*.85+s[k][i]*.15;
       else if(s[k])t.sig[k]=Float32Array.from(s[k])}
   }
-  function see(t,d,now){t.box=d.box;t.last=now;t.hits++;t.edge=!!(d.sig&&d.sig.edge);blend(t,d.sig);return t}
+  function see(t,d,now){t.box=d.box;t.last=now;t.hits++;t.edge=d.edge!=null?d.edge:!!(d.sig&&d.sig.edge);
+    t.best=Math.max(t.best||0,d.score||0);if(!t.edge)t.full=(t.full||0)+1;blend(t,d.sig);return t}
   function revive(t,sim){const i=T.lost.indexOf(t);if(i>=0){T.lost.splice(i,1);T.tracks.push(t);t.returned=true;t.events.push({type:'return',time:T.now,sim});t.needSnap='return'}}
   function bestOf(sig,cand){
     let best=null,bs=0;
@@ -495,12 +507,17 @@ function makeTracker(){
       live.splice(live.indexOf(t),1);revive(m.best,m.bs);m.best.box=t.box;m.best.last=now;m.best.edge=t.edge;
       if(t.counted){T.merges.push({from:t,into:m.best,sim:m.bs});if(t.id===T.nextId-1)T.nextId--}}
     // 4. potwierdzone osoby liczymy raz i dopiero wtedy dostają numer
-    for(const t of live)if(!t.counted&&t.hits>=c.hits){
+    // policz dopiero, gdy: dość wykryć, choć raz wysoka pewność, i choć raz widoczny w całości (nie ucięty przez krawędź)
+    for(const t of live)if(!t.counted&&t.hits>=c.hits&&t.last===now){
+      const lowScore=c.cth&&t.best<c.cth,noFull=c.needFull&&!t.full;
+      if(lowScore||noFull){
+        if(!t.waitLogged){t.waitLogged=1;L('WAIT',`${nm(t)} ${t.hits} wykryć, ale `+[lowScore?`najwyższa pewność ${pc(t.best)} < ${pc(c.cth)}`:'',noFull?'jeszcze ani razu nie widoczny w całości':''].filter(Boolean).join(' i ')+' → na razie nie liczę')}
+        continue}
       t.counted=true;t.id=T.nextId++;t.countedAt=now;t.events=[{type:'count',time:now}];t.needSnap='count';newly++;
       let nb=null,ns=0;
       for(const o of[...live.filter(x=>x!==t&&x.counted),...T.lost]){const v=similar(t.sig,o.sig);if(v!==null&&v>ns){ns=v;nb=o}}
       t.nearest=nb&&{id:nb.id,sim:ns,where:T.lost.includes(nb)?'wyszedł':nb.last===now?'widoczny w tej samej klatce':'zgubiony na chwilę'};
-      L('COUNT',`?${t.tmp} → #${t.id} policzony po ${t.hits} wykryciach`+(nb?`; najbliższy #${nb.id} ${pc(ns)} (${t.nearest.where})`:''))}
+      L('COUNT',`?${t.tmp} → #${t.id} policzony po ${t.hits} wykryciach, pewność do ${pc(t.best)}`+(nb?`; najbliższy #${nb.id} ${pc(ns)} (${t.nearest.where})`:''))}
     // 5. niewidziane zbyt długo przechodzą do pamięci „wyszły”
     T.tracks=live.filter(t=>{
       const max=t.counted?c.lost:Math.min(c.lost,3*c.iv+300);
@@ -627,7 +644,7 @@ async function embedBox(b){
   rcv.width=reid.W;rcv.height=reid.H;rctx.drawImage(full,x,y,w,h,0,0,reid.W,reid.H);
   return runNet(reid);
 }
-function isEdge(b,W){const e=W*.02;return b[0]<e||b[0]+b[2]>W-e}
+function isEdge(b,W,H){const e=W*.02;return b[0]<e||b[0]+b[2]>W-e||(H?b[1]<H*.02:false)}   // bok albo góra (ucięta głowa)
 $('mload').onclick=()=>{reidFiles=$('mfile').files&&$('mfile').files.length?$('mfile').files:null;loadReid()};
 $('mfile').addEventListener('change',()=>{reidFiles=$('mfile').files;if(reidFiles.length)loadReid()});
 $('mode').addEventListener('change',()=>{tracker.clearMemory();if($('mode').value==='osnet'&&!reid&&!reidLoading)loadReid();else if($('mode').value!=='osnet')mstatus('')});
@@ -745,13 +762,17 @@ async function tick(){
   let others=[];
   try{const all=await model.detect(work,50,c.th);raw=all.filter(p=>p.class==='person');others=all.filter(p=>p.class!=='person')}catch(e){console.error(e)}
   if(!running)return;
+  // filtr: za małe ramki (sama ręka, noga, fragment przy kamerze) w ogóle nie trafiają do śledzenia
+  const small=c.minh?raw.filter(p=>p.bbox[3]<c.minh*h):[];
+  if(small.length)raw=raw.filter(p=>p.bbox[3]>=c.minh*h);
   const dets=[];let te=0,ne=0;
   for(const p of raw){
-    let sig=null;
+    let sig=null;const edge=isEdge(p.bbox,w,h);
     if(net){
-      if(ne<10){try{const t1=performance.now(),emb=await embedBox(p.bbox);te+=performance.now()-t1;ne++;sig=emb&&{emb,edge:isEdge(p.bbox,w)}}catch(e){reidErr=e.message||String(e);console.error(e)}}
+      // ucięty wycinek (bok lub góra kadru) daje bezwartościowy wektor: nie liczymy go wcale
+      if(!edge&&ne<10){try{const t1=performance.now(),emb=await embedBox(p.bbox);te+=performance.now()-t1;ne++;sig=emb&&{emb,edge}}catch(e){reidErr=e.message||String(e);console.error(e)}}
     }else sig=signature(p.bbox,w,h);
-    dets.push({box:p.bbox,sig})}
+    dets.push({box:p.bbox,score:p.score,edge,sig})}
   if(ne)reidMs=reidMs*.7+te/ne*.3;
   if(!running)return;
   rollDay();
@@ -768,6 +789,7 @@ async function tick(){
   if($('gal').checked){collect();renderGallery()}
   const dt=performance.now()-t0,lc=tracker.lastCmp;
   const desc=t=>(t.counted?'#'+t.id:'?'+(t.tmp||''))+(t.last===now?'':`(${((now-t.last)/1000).toFixed(1)}s)`);
+  if(c.verbose&&small.length)log('SMALL',`pominięto ${small.length} za małych ramek (${small.map(p=>Math.round(p.bbox[3]/h*100)+'%').join(', ')} wysokości < ${Math.round(c.minh*100)}%)`);
   if(c.verbose)log('FRAME',(others.length?`przedmioty: ${others.map(o=>o.class).join(', ')} · `:'')+`${raw.length} wykryć [${raw.map(p=>Math.round(p.score*100)+'%').join(' ')}] → ${tracker.tracks.map(desc).join(' ')||'–'} · ${Math.round(dt)} ms`);
   if(now-lastSum>10000){lastSum=now;log('STATUS',`w kadrze ${r.visible}, łącznie ${S.total} · ślady: ${tracker.tracks.map(desc).join(' ')||'–'} · pamięć wyjść: ${tracker.lost.map(t=>'#'+t.id).join(' ')||'–'} · klatka ${Math.round(dt)} ms`+(net?` · OSNet ${Math.round(reidMs)} ms/os.`:''))}
   const how=net?`OSNet ${Math.round(reidMs)} ms/os.`:($('mode').value==='osnet'?tr('rFallback'):'');
